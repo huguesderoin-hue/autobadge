@@ -28,7 +28,7 @@ const TRACES = {
   semaine: 'M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 10h18M8 3v4M16 3v4',
   export: 'M12 3v12M7 10l5 5 5-5M4 20h16',
   reglages: 'M3 8h9M18 8h3M3 16h3M12 16h9M15 5a3 3 0 100 6 3 3 0 000-6zM9 13a3 3 0 100 6 3 3 0 000-6z',
-  fleche: 'M4 12h15M13 6l6 6-6 6', suite: 'M9 5l7 7-7 7', bas: 'M6 9l6 6 6-6', haut: 'M6 15l6-6 6 6',
+  fleche: 'M4 12h15M13 6l6 6-6 6', suite: 'M9 5l7 7-7 7', bas: 'M6 9l6 6 6-6', haut: 'M6 15l6-6 6 6', coche: 'M5 12.5l4.5 4.5L19 7.5',
   repas: 'M6 2v7a3 3 0 006 0V2M9 2v20M18 22V2c-3 1-4 5-4 11h4',
   lieu: 'M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z',
 };
@@ -99,6 +99,19 @@ export function Pas({ nom, valeur, moins, plus, dernier }:
         <T chiffres style={s.valeur}>{valeur}</T>
         <Rond texte="+" nom={`${nom}, plus`} action={plus} />
       </View>
+    </View>
+  );
+}
+
+export function Choix<V extends string>({ options, valeur, action }: { options: [V, string][]; valeur?: V; action: (v: V) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {options.map(([v, nom]) => (
+        <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valeur }} onPress={() => action(v)}
+          style={{ flexGrow: 1, minHeight: 48, borderRadius: 16, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: v === valeur ? JAUNE : CHAMP }}>
+          <T gras style={{ color: v === valeur ? NOIR : BLANC, fontSize: 16, lineHeight: 21 }}>{nom}</T>
+        </Pressable>
+      ))}
     </View>
   );
 }

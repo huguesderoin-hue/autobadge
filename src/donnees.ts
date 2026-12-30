@@ -1,3 +1,4 @@
+import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 
@@ -28,6 +29,19 @@ export async function chercherPosition() {
     if (!ok) await PermissionsAndroid.requestMultiple([P.ACCESS_FINE_LOCATION, P.ACCESS_COARSE_LOCATION]);
   }
   try { return await Detection.position(); } catch { return null; }
+}
+
+/** Cherche une adresse avec le service de cartes du téléphone, et redonne celle qu'il a trouvée. */
+export async function chercherAdresse(texte: string) {
+  try {
+    // Android refuse la recherche sans l'accès à la position.
+    if (Platform.OS === 'android') await Location.requestForegroundPermissionsAsync();
+    const [p] = await Location.geocodeAsync(texte);
+    if (!p) return null;
+    const [r] = await Location.reverseGeocodeAsync(p).catch(() => []);
+    const rue = [r?.streetNumber, r?.street].filter(Boolean).join(' '), ville = [r?.postalCode, r?.city].filter(Boolean).join(' ');
+    return { lat: p.latitude, lon: p.longitude, texte: `Trouvé : ${[rue, ville].filter(Boolean).join(', ') || texte}.` };
+  } catch { return null; }
 }
 
 /** Relève la position après coup, sans retarder l'heure. */

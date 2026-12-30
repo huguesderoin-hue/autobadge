@@ -1,17 +1,19 @@
-import { ReactNode, useEffect, useState } from 'react';
-import { AppState, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ComponentRef, ReactNode, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 
 import { estPro } from './Abonnement';
 import { autorisation, Autorisation, autoriser, lieuxSuivis, surveiller } from './auto';
 import {
-  absent, cleJour, CYCLES, dureeDue, Equipes, ferie, Horaire, horaire, instant, jourPlus, Lieu, lundi, Modele, numJour, plage, Poste, poste, Reglages, travaille,
+  absent, cleJour, CYCLES, dureeDue, Equipes, ferie, Horaire, horaire, instant, jourPlus, lundi, Modele, numJour, plage, Poste, poste, Reglages, travaille,
 } from './coeur';
-import { Appli, chercherPosition } from './donnees';
+import Confidentialite from './Confidentialite';
+import { Appli } from './donnees';
+import Lieux from './Lieux';
 import { demander, permises } from './rappels';
-import { BLANC, Bouton, CHAMP, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JN, Lien, ligne, MC, MOIS, NOIR, Pas, Rond, T } from './theme';
+import { BLANC, Bouton, CHAMP, Choix, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JN, Lien, ligne, MC, MOIS, NOIR, Pas, Rond, T } from './theme';
 
-function Section({ titre, note, ouverte, children }: { titre: string; note?: string; ouverte?: boolean; children: ReactNode }) {
-  const [on, setOn] = useState(!!ouverte);
+function Section({ titre, note, pilote, children }: { titre: string; note?: string; pilote?: [boolean, (x: boolean) => void]; children: ReactNode }) {
+  const seule = useState(false), [on, setOn] = pilote ?? seule;
   return (
     <View style={{ backgroundColor: GRIS, borderRadius: 24 }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOn(!on)} style={{ ...ligne, minHeight: 60, paddingHorizontal: 18 }}>
@@ -24,19 +26,6 @@ function Section({ titre, note, ouverte, children }: { titre: string; note?: str
 }
 
 const NEUF: Horaire = { debut: 510, fin: 1020, pauseA: 750, pause: 60 };
-
-function Choix<V extends string>({ options, valeur, action }: { options: [V, string][]; valeur?: V; action: (v: V) => void }) {
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      {options.map(([v, nom]) => (
-        <Pressable key={v} accessibilityRole="button" accessibilityState={{ selected: v === valeur }} onPress={() => action(v)}
-          style={{ flexGrow: 1, minHeight: 48, borderRadius: 16, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: v === valeur ? JAUNE : CHAMP }}>
-          <T gras style={{ color: v === valeur ? NOIR : BLANC, fontSize: 16, lineHeight: 21 }}>{nom}</T>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
 
 /** Arrivée, départ et pause, par pas de 15 minutes. */
 function Heures({ h, poser, midi }: { h: Horaire; poser: (h: Horaire) => void; midi?: boolean }) {
@@ -52,27 +41,59 @@ function Heures({ h, poser, midi }: { h: Horaire; poser: (h: Horaire) => void; m
   );
 }
 
+const JOURS = [1, 2, 3, 4, 5, 6, 7];
+const pareil = (x?: Horaire, y?: Horaire) => !!x && !!y && x.debut === y.debut && x.fin === y.fin && x.pause === y.pause && x.pauseA === y.pauseA;
+
+/** Le premier jour coché sert de modèle : chaque jour coché ensuite reprend ses heures. */
 function Fixes({ r, mettre }: { r: Reglages; mettre: (x: Partial<Reglages>) => void }) {
-  const [n, setN] = useState(1);
-  const h = r.horaires[n];
-  const poser = (x?: Horaire) => mettre({ horaires: { ...r.horaires, [n]: x } });
+  const premier = JOURS.find((i) => r.horaires[i]), modele = premier ? r.horaires[premier] : undefined;
+  const [n, setN] = useState(premier);
+  const [seul, setSeul] = useState(false);
+  const cocher = (i: number) => {
+    mettre({ horaires: { ...r.horaires, [i]: r.horaires[i] ? undefined : modele ?? NEUF } });
+    if (r.horaires[i] ? n === i : !modele) setN(r.horaires[i] ? undefined : i);
+  };
+  const poser = (i: number, h: Horaire) => {
+    const suivent = i === premier && !seul ? JOURS.filter((x) => pareil(r.horaires[x], modele)) : [i];
+    mettre({ horaires: { ...r.horaires, ...Object.fromEntries(suivent.map((x) => [x, h])) } });
+  };
+  const jumeaux = JOURS.some((i) => i !== premier && pareil(r.horaires[i], modele));
   return (
-    <>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-          <Pressable key={i} accessibilityRole="button" accessibilityLabel={JN[i]} accessibilityState={{ selected: i === n }} onPress={() => setN(i)}
-            style={{ flex: 1, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: i === n ? JAUNE : CHAMP, opacity: r.horaires[i] || i === n ? 1 : 0.55 }}>
-            <T gras style={{ color: i === n ? NOIR : BLANC }}>{JN[i][0]}</T>
-          </Pressable>
-        ))}
-      </View>
-      <View style={ligne}>
-        <T gras style={{ color: BLANC }}>{JN[n]}{h ? `, ${dur(Math.max(0, dureeDue(h)))}` : ', non travaillé'}</T>
-        <Lien texte={h ? 'Je ne travaille pas' : 'Je travaille'} taille={15} action={() => poser(h ? undefined : NEUF)} />
-      </View>
-      {h && <Heures h={h} poser={poser} midi />}
-      {h && <Bouton texte="Copier du lundi au vendredi" action={() => mettre({ horaires: { ...r.horaires, 1: h, 2: h, 3: h, 4: h, 5: h } })} contour={GRIS2} encre={BLANC} haut={50} taille={16} />}
-    </>
+    <View>
+      <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21, marginBottom: 6 }}>Règle ton premier jour, puis coche les autres : ils reprennent ses heures. Touche les heures d’un jour pour les changer.</T>
+      {JOURS.map((i) => {
+        const h = r.horaires[i], on = !!h && n === i;
+        return (
+          <View key={i} style={{ borderTopWidth: 1, borderTopColor: GRIS2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56 }}>
+              <Pressable accessibilityRole="checkbox" accessibilityLabel={JN[i]} accessibilityState={{ checked: !!h }} onPress={() => cocher(i)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, flex: 1 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: h ? JAUNE : CLAIR, backgroundColor: h ? JAUNE : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                  {h && <Icone nom="coche" taille={18} couleur={NOIR} />}
+                </View>
+                <T gras style={{ color: h ? BLANC : CLAIR }}>{JN[i]}</T>
+              </Pressable>
+              {h && (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Heures du ${JN[i].toLowerCase()}`} accessibilityState={{ expanded: on }} onPress={() => { setN(on ? undefined : i); setSeul(false); }}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56 }}>
+                  <T gras style={{ color: on ? JAUNE : BLANC, fontSize: 16 }}>{duree(h.debut)} – {duree(h.fin)}</T>
+                  <Icone nom={on ? 'haut' : 'bas'} taille={20} couleur={on ? JAUNE : BLANC} />
+                </Pressable>
+              )}
+            </View>
+            {on && (
+              <View style={{ paddingBottom: 14 }}>
+                {i === premier && jumeaux && (
+                  <Choix<'tous' | 'seul'> valeur={seul ? 'seul' : 'tous'} options={[['tous', 'Tous ces jours'], ['seul', `${JN[i]} seulement`]]} action={(v) => setSeul(v === 'seul')} />
+                )}
+                <Heures h={h} poser={(x) => poser(i, x)} midi />
+                <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>{JN[i]}, {dur(Math.max(0, dureeDue(h)))} de travail.</T>
+              </View>
+            )}
+          </View>
+        );
+      })}
+    </View>
   );
 }
 
@@ -207,45 +228,6 @@ function Feries({ r, t, mettre }: { r: Reglages; t: number; mettre: (x: Partial<
   });
 }
 
-function Lieux({ a, mettre }: { a: Appli; mettre: (x: Partial<Reglages>) => void }) {
-  const l = a.d!.reglages.lieux;
-  const [nom, setNom] = useState(''), [etat, setEtat] = useState(''), [occupe, setOccupe] = useState(false);
-  const changer = (x: Lieu[]) => { mettre({ lieux: x }); surveiller(); };
-  const ajouter = async () => {
-    const n = nom.trim();
-    setOccupe(true);
-    setEtat('Recherche de la position…');
-    const p = await chercherPosition();
-    setOccupe(false);
-    if (!p) return setEtat('Position introuvable. Vérifie l’autorisation dans les réglages du téléphone.');
-    if (p.precision > 100) return setEtat(`Position trop floue, à ${p.precision} mètres près. Réessaie dehors ou près d’une fenêtre.`);
-    changer([...l.filter((x) => x.nom !== n), { nom: n, lat: p.lat, lon: p.lon, ...(/maison|domicile|chez moi/i.test(n) && { horsTravail: true }) }]);
-    setEtat(`${n} est enregistré, à ${p.precision} mètres près.`);
-    setNom('');
-  };
-  return (
-    <>
-      {l.map((x) => (
-        <View key={x.nom} style={ligne}>
-          <View style={{ flexShrink: 1 }}>
-            <T gras style={{ color: BLANC, lineHeight: 21 }}>{x.nom}</T>
-            <Lien texte={x.horsTravail ? 'N’est pas un lieu de travail' : 'Lieu de travail'} encre={CLAIR} taille={15} action={() => changer(l.map((y) => (y === x ? { ...x, horsTravail: !x.horsTravail } : y)))} />
-          </View>
-          <Lien texte="Retirer" taille={15} action={() => changer(l.filter((y) => y !== x))} />
-        </View>
-      ))}
-      {l.length < 10 && (
-        <>
-          <TextInput value={nom} onChangeText={setNom} placeholder="Atelier" placeholderTextColor="#8B90A3" maxLength={40} accessibilityLabel="Nom du lieu"
-            style={{ backgroundColor: CHAMP, color: BLANC, borderRadius: 16, minHeight: 52, paddingHorizontal: 14, fontSize: 17, fontFamily: 'Archivo-Moyen' }} />
-          <Bouton texte="Enregistrer l’endroit où je suis" action={ajouter} contour={GRIS2} encre={BLANC} haut={52} taille={16} inactif={!nom.trim() || occupe} />
-        </>
-      )}
-      {!!etat && <T style={{ color: JAUNE, fontSize: 15, lineHeight: 21 }}>{etat}</T>}
-    </>
-  );
-}
-
 function Automatique({ a, mettre, tester, sAbonner }: { a: Appli; sAbonner: () => void; mettre: (x: Partial<Reglages>) => void; tester: () => void }) {
   const d = a.d!, r = d.reglages, { auto } = r, lieux = lieuxSuivis(r.lieux);
   const [droit, setDroit] = useState<Autorisation>();
@@ -294,14 +276,22 @@ function Automatique({ a, mettre, tester, sAbonner }: { a: Appli; sAbonner: () =
 
 export default function EcranReglages({ a, tester, auto, sAbonner }: { a: Appli; sAbonner: () => void; tester: () => void; /** Arrivé depuis « Automatique » : ouvre ce qui manque. */ auto?: boolean }) {
   const r = a.d!.reglages;
-  const [sansLieu] = useState(!lieuxSuivis(r.lieux).length);
+  const [etape, setEtape] = useState(lieuxSuivis(r.lieux).length ? 3 : 1);
+  const [confid, setConfid] = useState(false);
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const [notif, setNotif] = useState(true);
   useEffect(() => { permises().then(setNotif); }, []);
   const mettre = (x: Partial<Reglages>) => a.changer((d) => ({ ...d, reglages: { ...d.reglages, ...x } }));
-  const lieux = <Section titre="Mes lieux" ouverte={auto && sansLieu} note="Enregistre ton travail quand tu y es : tes journées porteront son nom."><Lieux a={a} mettre={mettre} /></Section>;
-  const automatique = <Section titre="Démarrage automatique" ouverte={auto}><Automatique a={a} mettre={mettre} tester={tester} sAbonner={sAbonner} /></Section>;
+  // Arrivé pour l'automatique : trois étapes, l'une après l'autre.
+  const pilote = (n: number): [boolean, (x: boolean) => void] | undefined => (auto ? [etape === n, (x) => setEtape(x ? n : 0)] : undefined);
+  const suite = (n: number, inactif = false) => auto && <Bouton texte="Continuer" fond={JAUNE} encre={NOIR} haut={54} taille={18} inactif={inactif} action={() => { setEtape(n); page.current?.scrollTo({ y: 0, animated: false }); }} />;
+  const num = (n: number) => (auto ? `${n}. ` : '');
+  const lieux = <Section titre={`${num(1)}Mes lieux`} pilote={pilote(1)} note="Tes journées porteront leur nom."><Lieux a={a} />{suite(2, !lieuxSuivis(r.lieux).length)}</Section>;
+  const horaires = <Section titre={`${num(2)}Mes horaires`} pilote={pilote(2)}><Horaires r={r} t={a.maintenant} mettre={mettre} />{suite(3)}</Section>;
+  const automatique = <Section titre={`${num(3)}Démarrage automatique`} pilote={pilote(3)}><Automatique a={a} mettre={mettre} tester={tester} sAbonner={sAbonner} /></Section>;
+  if (confid) return <Confidentialite fermer={() => setConfid(false)} />;
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: 28, gap: 16 }}>
+    <ScrollView ref={page} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: 28, gap: 16 }}>
       <T gras accessibilityRole="header" style={{ color: BLANC, fontSize: 32, lineHeight: 36, letterSpacing: -0.5 }}>Réglages</T>
       {!notif && (
         <View style={{ backgroundColor: JAUNE, borderRadius: 24, padding: 16, gap: 10 }}>
@@ -310,8 +300,7 @@ export default function EcranReglages({ a, tester, auto, sAbonner }: { a: Appli;
             action={async () => { const x = await demander(); setNotif(x.granted); if (!x.granted && !x.canAskAgain) Linking.openSettings(); }} />
         </View>
       )}
-      {auto && <>{lieux}{automatique}</>}
-      <Section titre="Mes horaires"><Horaires r={r} t={a.maintenant} mettre={mettre} /></Section>
+      {auto ? <>{lieux}{horaires}{automatique}</> : horaires}
       <Section titre="Mes congés"><Conges a={a} /></Section>
       <Section titre="Jours fériés" note="Déjà comptés comme non travaillés. Change-les si tu travailles ce jour-là."><Feries r={r} t={a.maintenant} mettre={mettre} /></Section>
       {!auto && <>{lieux}{automatique}</>}
@@ -323,7 +312,11 @@ export default function EcranReglages({ a, tester, auto, sAbonner }: { a: Appli;
             surveiller();
           }} />
       </Section>
-      <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Tes heures sont seulement dans ce téléphone. Autobadge est un suivi personnel, sans valeur juridique.</T>
+      <View>
+        <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Tes heures sont dans ton téléphone, et dans ta sauvegarde {Platform.OS === 'ios' ? 'iCloud' : 'Google'} si tu l’as activée dans ses réglages. Nous ne les recevons pas.</T>
+        <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21, marginTop: 8 }}>Autobadge est un suivi personnel, sans valeur juridique.</T>
+        <Lien texte="Voir la politique de confidentialité" taille={15} action={() => setConfid(true)} />
+      </View>
     </ScrollView>
   );
 }
