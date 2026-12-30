@@ -15,7 +15,7 @@ export type Borne = {
   origine?: number;
 };
 export type Pause = { debut: number; fin?: number; payee: boolean };
-export type Journee = { jour: string; debut: Borne; fin?: Borne; pauses: Pause[]; /** Horaire du jour au moment du Start : changer ses réglages ne réécrit pas le passé. */ horaire?: Horaire | null; /** Pause prévue pas prise : rien n'est déduit. */ sansPause?: boolean };
+export type Journee = { jour: string; debut: Borne; fin?: Borne; pauses: Pause[]; /** Horaire du jour au moment du Start : changer ses réglages ne réécrit pas le passé. */ horaire?: Horaire | null; /** Pause prévue pas prise : rien n'est déduit. */ sansPause?: boolean; /** Sortie du lieu avant l'heure du départ : repas, course, ou vrai départ. */ sortie?: { heure: number; position?: Position | null } };
 export type Absence = 'conge' | 'off';
 /** Minutes depuis minuit. Une fin avant le début = équipe de nuit. */
 export type Horaire = { debut: number; fin: number; pauseA: number; pause: number };
@@ -38,7 +38,8 @@ export const CYCLES: Record<Modele, Poste[]> = {
   '3x8r': [...S('N'), ...S('A'), ...S('M')],
   '5x8': ['M', 'M', 'A', 'A', 'N', 'N', 'R', 'R', 'R', 'R'],
 };
-export type Lieu = { nom: string; lat: number; lon: number };
+/** `horsTravail` : la maison, par exemple. L'automatique l'ignore. */
+export type Lieu = { nom: string; lat: number; lon: number; horsTravail?: boolean };
 export type Reglages = {
   /** 1 = lundi … 7 = dimanche. Absent = non travaillé. */
   horaires: Partial<Record<number, Horaire>>;
@@ -54,6 +55,8 @@ export type Donnees = {
   journees: Record<string, Journee>;
   absences: Record<string, Absence>;
   reglages: Reglages;
+  /** Dernier état connu de la zone de travail. Sert à ignorer les événements répétés. */
+  presence?: { lieu: string; dedans: boolean; heure: number };
 };
 export type Etat = 'arret' | 'marche' | 'pause' | 'fini';
 
@@ -243,6 +246,63 @@ export function completer(d: Donnees, jour: string, t: number): Donnees {
   return poser(absent(d, jour, undefined), { jour, horaire: horaire(d.reglages, jour) ?? null, debut: borne(debut), fin: borne(fin), pauses: [] });
 }
 
+// --- Automatique : arrivée et départ du lieu de travail ---
+
+export type Effet = 'start' | 'stop' | 'annule';
+/** Revenu dans les 20 minutes : ce n'était pas un départ. */
+const RETOUR = 20 * MIN;
+
+export function plage(r: Reglages, jour: string): { arrivee: [number, number]; depart: number } | undefined {
+  const h = horaire(r, jour);
+  if (!h) return undefined;
+  const debut = instant(jour, h.debut), fin = instant(jour, apres(h.debut, h.fin));
+  return { arrivee: [debut - r.auto.avant * MIN, debut + r.auto.apres * MIN], depart: fin - r.auto.departAvant * MIN };
+}
+
+/** Le téléphone entre dans un lieu de travail, ou en sort. */
+export function zone(d: Donnees, lieu: string, dedans: boolean, t: number): { d: Donnees; effet?: Effet } {
+  const avant = d.presence;
+  // iPhone et Android répètent l'état à chaque inscription : seul un vrai changement compte.
+  if (avant && avant.dedans === dedans && (avant.lieu === lieu || !dedans)) return { d };
+  // Sortie d'un lieu alors qu'on est déjà dans un autre.
+  if (avant?.dedans && !dedans && avant.lieu !== lieu) return { d };
+  let x: Donnees = { ...d, presence: { lieu, dedans, heure: t } };
+  // Premier état connu : on apprend où est le téléphone, on ne badge rien.
+  if (!avant || !d.reglages.auto.actif) return { d: x };
+
+  const j = courante(d, t);
+  if (dedans) {
+    if (j && !j.fin && j.sortie) { const { sortie, ...reste } = j; return { d: poser(x, reste) }; }
+    if (j?.fin?.source === 'auto' && t - j.fin.heure <= RETOUR) { const { fin, ...reste } = j; return { d: poser(x, reste), effet: 'annule' }; }
+    if (j) return { d: x };
+    const jour = cleJour(t), p = plage(d.reglages, jour);
+    if (!p || !travaille(d, jour) || t < p.arrivee[0] || t > p.arrivee[1]) return { d: x };
+    x = start(x, t, 'auto');
+    return { d: x, effet: 'start' };
+  }
+  if (!j || j.fin) return { d: x };
+  // Sans horaire ce jour-là, on ne devine pas : la sortie est gardée pour la question du soir.
+  const p = travaille(d, j.jour) ? plage(d.reglages, j.jour) : undefined;
+  if (p && t >= p.depart) return { d: stop(x, t, 'auto'), effet: 'stop' };
+  return { d: poser(x, { ...j, sortie: { heure: t } }) };
+}
+
+/** Sorti depuis plus de 90 minutes sans revenir : la personne est sans doute partie. */
+export function departProbable(d: Donnees, t: number): number | undefined {
+  const j = courante(d, t);
+  return j && !j.fin && j.sortie && t - j.sortie.heure > 90 * MIN ? j.sortie.heure : undefined;
+}
+export function partirA(d: Donnees, t: number): Donnees {
+  const j = courante(d, t);
+  if (!j || j.fin || !j.sortie) return d;
+  const { sortie } = j, x = stop(d, t, 'auto', sortie.heure);
+  return sortie.position === undefined ? x : ranger(x, j.jour, 'fin', sortie.position);
+}
+export function rangerSortie(d: Donnees, jour: string, heure: number, position: Position | null): Donnees {
+  const j = d.journees[jour];
+  return j?.sortie?.heure === heure ? poser(d, { ...j, sortie: { heure, position } }) : d;
+}
+
 export function absent(d: Donnees, jour: string, type: Absence | undefined): Donnees {
   const { [jour]: _, ...absences } = d.absences;
   return { ...d, absences: type ? { ...absences, [jour]: type } : absences };
@@ -335,11 +395,12 @@ export const aCompleter = (d: Donnees, jour: string, t: number) =>
 export type Rappel = {
   id: string;
   heure: number;
-  type: 'start' | 'stop' | 'pause';
+  type: 'start' | 'stop' | 'sortie' | 'pause';
   titre: string;
   texte: string;
 };
 const h = (m: number) => `${Math.floor(m / 60)}h${p2(m % 60)}`;
+const heureDe = (t: number) => { const x = new Date(t); return h(x.getHours() * 60 + x.getMinutes()); };
 
 /** Un jour sans horaire : on ne s'inquiète qu'au bout de 10 heures. */
 export function finPrevue(j: Journee, r: Reglages): number {
@@ -351,8 +412,8 @@ export function rappels(d: Donnees, t: number, joursDevant = 7): Rappel[] {
   const j = courante(d, t);
   if (j && !j.fin) {
     l.push({
-      id: `stop-${j.jour}`, type: 'stop', heure: finPrevue(j, r) + (auto ? 120 : 15) * MIN,
-      titre: auto ? 'Toujours au travail ?' : 'Tu as fini ?', texte: 'Ta journée tourne encore.',
+      id: `stop-${j.jour}`, type: j.sortie ? 'sortie' : 'stop', heure: finPrevue(j, r) + (auto ? 120 : 15) * MIN,
+      titre: auto ? 'Toujours au travail ?' : 'Tu as fini ?', texte: j.sortie ? `Tu es sorti à ${heureDe(j.sortie.heure)} et ta journée tourne encore.` : 'Ta journée tourne encore.',
     });
     const p = j.pauses.find((x) => !x.fin);
     if (p) l.push({

@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import {
-  aCompleter, bilan, Borne, cleJour, compter, courante, enPause, entre, etat, ferie, finEstimee, horaire, jourPlus, MIN, numJour, prevu, semaine, supp,
+  aCompleter, bilan, Borne, cleJour, compter, courante, departProbable, enPause, entre, etat, ferie, finEstimee, horaire, jourPlus, MIN, numJour, prevu, semaine, supp,
 } from './coeur';
 import type { Appli } from './donnees';
 import { BLANC, Bouton, CLAIR, dur, duree, GRIS, h, Icone, JAUNE, JL, JN, Lien, ligne, MC, MOIS, NOIR, plus, ROUGE, T } from './theme';
@@ -21,6 +21,7 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
   const p = j && enPause(j, d.reglages, t), [, mois, num] = jour.split('-').map(Number);
   const sem = semaine(d, jour, t), leMois = bilan(d, entre(d, `${jour.slice(0, 7)}-01`, `${jour.slice(0, 7)}-31`), t);
   const repos = d.absences[jour] ? (d.absences[jour] === 'conge' ? 'En congé' : 'Jour off') : ferie(jour) && !du ? 'Jour férié' : '';
+  const parti = departProbable(d, t);
   const titre = { marche: 'En cours', pause: 'En pause', fini: 'Arrêté', arret: repos || 'Pas commencé' }[e];
   // Un oubli de plus de deux semaines ne revient plus sur cet écran : il reste dans Semaine.
   const premiere = Object.keys(d.journees).sort()[0];
@@ -80,6 +81,13 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
       {p?.reprise && (
         <View style={{ alignItems: 'center', marginVertical: -8 }}>
           <Lien texte={`Rester en pause après ${h(p.reprise)}`} action={a.prolonger} encre={encre} />
+        </View>
+      )}
+
+      {parti && (
+        <View style={{ backgroundColor: carte, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14, gap: 10 }}>
+          <T gras style={{ color: encre }}>Parti à {h(parti)} ?</T>
+          <Bouton texte="Arrêter à cette heure" action={a.partir} fond={NOIR} encre={BLANC} haut={52} taille={17} />
         </View>
       )}
 

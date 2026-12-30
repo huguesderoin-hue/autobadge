@@ -2,13 +2,13 @@
   "expo": {
     "name": "Autobadge",
     "slug": "autobadge-test",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "fr.autobadge.test",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "supportsTablet": false,
       "infoPlist": {
         "CFBundleDevelopmentRegion": "fr",
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "fr.autobadge.test",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icone-android.png",
         "backgroundColor": "#FFC92E"
@@ -31,6 +31,20 @@
       "eas": {
         "projectId": "aab387e1-029e-41a5-bb20-1f86b1351dd1"
       }
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Autobadge utilise ta position pour reconnaître ton arrivée et ton départ. Elle reste sur ton téléphone.",
+          "locationAlwaysAndWhenInUsePermission": "Avec « Toujours », ta journée démarre toute seule, même téléphone en poche. Ta position reste sur ton téléphone.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "locationAlwaysPermission": "Avec « Toujours », ta journée démarre toute seule, même téléphone en poche. Ta position reste sur ton téléphone.",
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      "expo-font",
+      "expo-sharing"
+    ]
   }
 }

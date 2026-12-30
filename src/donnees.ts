@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 
 import Detection from '../modules/detection-trajet';
-import { courante, Donnees, etat, lire, pause, prolonger, ranger, reprendre, Source, start, stop } from './coeur';
-import { programmer } from './rappels';
+import { surveiller } from './auto';
+import { courante, Donnees, etat, partirA, pause, prolonger, ranger, reprendre, Source, start, stop } from './coeur';
+import { abonner, changer, charger, lu } from './stock';
 
 export type Appli = {
   d?: Donnees;
   /** Le fichier existe mais ne se lit pas : on ne l'écrase jamais. */
   illisible?: string;
   maintenant: number;
-  changer: (f: (d: Donnees, t: number) => Donnees) => void;
+  changer: typeof changer;
   start: (source?: Source, heure?: number) => void;
   stop: (source?: Source, heure?: number) => void;
+  /** Arrête la journée à l'heure de la dernière sortie détectée. */
+  partir: () => void;
   pause: () => void;
   reprendre: () => void;
   prolonger: () => void;
@@ -27,59 +30,36 @@ export async function chercherPosition() {
   try { return await Detection.position(); } catch { return null; }
 }
 
+/** Relève la position après coup, sans retarder l'heure. */
+export async function situer(sens: 'debut' | 'fin') {
+  const { d } = lu(), j = d && courante(d, Date.now());
+  if (!j?.[sens] || j[sens]!.position) return;
+  const { jour } = j, heure = j[sens]!.heure, p = await chercherPosition();
+  // Entre-temps, un Stop a pu être annulé : cette position n'est plus la sienne.
+  changer((x) => (x.journees[jour]?.[sens]?.heure === heure ? ranger(x, jour, sens, p) : x));
+}
+
 export function useAppli(): Appli {
-  const [d, setD] = useState<Donnees>();
-  const [illisible, setIllisible] = useState<string>();
+  const [, redessiner] = useState(0);
   const [maintenant, setMaintenant] = useState(Date.now());
-  const ref = useRef<Donnees>(undefined);
-  const file = useRef(Promise.resolve());
-
-  const changer = useCallback((f: (d: Donnees, t: number) => Donnees) => {
-    const avant = ref.current;
-    if (!avant) return;
-    const t = Date.now(), apres = f(avant, t);
-    setMaintenant(t);
-    if (apres === avant) return;
-    ref.current = apres;
-    setD(apres);
-    // Les écritures se suivent dans l'ordre : la dernière gagne toujours.
-    file.current = file.current.then(() => Detection.ecrireDonnees(JSON.stringify(apres))).catch(() => {});
-    programmer(apres, t);
-  }, []);
-
-  const situer = useCallback((sens: 'debut' | 'fin') => {
-    const j = ref.current && courante(ref.current, Date.now());
-    if (!j || !j[sens] || j[sens]!.position) return;
-    const { jour } = j, heure = j[sens]!.heure;
-    chercherPosition().then((p) => changer((x) =>
-      // Entre-temps, un Stop a pu être annulé : cette position n'est plus la sienne.
-      x.journees[jour]?.[sens]?.heure === heure ? ranger(x, jour, sens, p) : x));
-  }, [changer]);
-
   useEffect(() => {
-    Detection.lireDonnees().then((texte) => {
-      const lu = lire(texte);
-      if (!lu) return setIllisible(texte);
-      ref.current = lu;
-      setD(lu);
-      programmer(lu, Date.now());
-    }).catch((e) => setIllisible(String(e)));
+    const fin = abonner(() => { setMaintenant(Date.now()); redessiner((n) => n + 1); });
+    charger().then(() => { surveiller(); });
     const tic = setInterval(() => setMaintenant(Date.now()), 5000);
     const a = AppState.addEventListener('change', (s) => { if (s === 'active') setMaintenant(Date.now()); });
-    return () => { clearInterval(tic); a.remove(); };
+    return () => { fin(); clearInterval(tic); a.remove(); };
   }, []);
-
   return {
-    d, illisible, maintenant, changer,
+    ...lu(), maintenant, changer,
     start: (source = 'main', heure) => {
-      const neuf = ref.current && etat(ref.current, Date.now()) === 'arret';
+      const { d } = lu(), neuf = d && etat(d, Date.now()) === 'arret';
       changer((x, t) => start(x, t, source, heure ?? t));
       if (neuf) situer('debut');
     },
     stop: (source = 'main', heure) => { changer((x, t) => stop(x, t, source, heure ?? t)); situer('fin'); },
-    pause: () => changer((x, t) => pause(x, t)),
-    reprendre: () => changer((x, t) => reprendre(x, t)),
-    prolonger: () => changer((x, t) => prolonger(x, t)),
+    partir: () => { changer((x, t) => partirA(x, t)); },
+    pause: () => { changer((x, t) => pause(x, t)); },
+    reprendre: () => { changer((x, t) => reprendre(x, t)); },
+    prolonger: () => { changer((x, t) => prolonger(x, t)); },
   };
 }
-

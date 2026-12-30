@@ -42,6 +42,7 @@ export default function App() {
       const j = courante(d, t);
       if (action === 'stop-prevu' && j && !j.fin) x.stop('main', Math.min(t, finPrevue(j, d.reglages)));
       if (action === 'reprendre') x.reprendre();
+      if (action === 'partir') x.partir();
     });
   }, [charge]);
 

@@ -3,7 +3,9 @@
 Suivi personnel des heures de travail, iPhone et Android. Tout reste sur le téléphone : ni compte, ni serveur.
 
 - `src/coeur.ts` : Start, Pause, Stop, corrections, heures en plus, rappels d'oubli. Aucune dépendance, tout est testé. L'écran, le widget et l'automatique passent par ces mêmes fonctions.
-- `src/donnees.ts` : lecture et écriture du fichier d'heures, position au Start et au Stop.
+- `src/stock.ts` : les heures en mémoire et sur le disque, partagées par les écrans et l'automatique.
+- `src/donnees.ts` : ce que les écrans utilisent, position au Start et au Stop.
+- `src/auto.ts` : zones de travail surveillées par le téléphone, même app fermée. Les règles sont dans `coeur.ts` (`zone`).
 - `src/rappels.ts` : notifications, reprogrammées à chaque changement.
 - `src/Badge.tsx`, `Semaine.tsx`, `Export.tsx`, `EcranReglages.tsx` : les écrans, repris de l'appli perso `badgeuse-v2`.
 - `src/releve.ts` : relevés Excel et PDF.
@@ -24,4 +26,4 @@ Ne jamais mettre dans ce dépôt un mot de passe, un jeton Expo ou un certificat
 
 ## Reste à faire
 
-Lieu et plage horaire (automatique), widgets, accueil, sauvegarde, abonnement.
+Vérifier l'automatique sur de vrais téléphones, widgets, accueil, sauvegarde, abonnement.

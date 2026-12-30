@@ -1,5 +1,6 @@
 import { registerRootComponent } from 'expo';
 
+import './src/auto'; // la tâche doit exister avant tout écran, l'app peut être réveillée sans s'afficher
 import App from './App';
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);

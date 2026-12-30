@@ -10,6 +10,7 @@ import UserNotifications
 final class Detecteur: NSObject, CLLocationManagerDelegate {
   static let partage = Detecteur()
   static let rayon: CLLocationDistance = 150
+  static let prefixe = "test-"
 
   var surEvenement: (() -> Void)?
 
@@ -53,7 +54,8 @@ final class Detecteur: NSObject, CLLocationManagerDelegate {
     let g = preparer()
     g.stopMonitoringVisits()
     g.stopMonitoringSignificantLocationChanges()
-    g.monitoredRegions.forEach { g.stopMonitoring(for: $0) }
+    // iOS partage les zones entre toutes les parties de l'app : on ne touche qu'à celles du test.
+    g.monitoredRegions.filter { $0.identifier.hasPrefix(Detecteur.prefixe) }.forEach { g.stopMonitoring(for: $0) }
     noter("reglage", detail: "détection arrêtée")
   }
 
@@ -71,7 +73,7 @@ final class Detecteur: NSObject, CLLocationManagerDelegate {
     let g = preparer()
     for nom in ["travail", "maison"] {
       guard let centre = lieu(nom) else { continue }
-      let zone = CLCircularRegion(center: centre.coordinate, radius: Detecteur.rayon, identifier: nom)
+      let zone = CLCircularRegion(center: centre.coordinate, radius: Detecteur.rayon, identifier: Detecteur.prefixe + nom)
       zone.notifyOnEntry = true
       zone.notifyOnExit = true
       g.startMonitoring(for: zone)
@@ -265,14 +267,20 @@ final class Detecteur: NSObject, CLLocationManagerDelegate {
     }
   }
 
+  private func nomDuTest(_ zone: CLRegion) -> String? {
+    zone.identifier.hasPrefix(Detecteur.prefixe) ? String(zone.identifier.dropFirst(Detecteur.prefixe.count)) : nil
+  }
+
   func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
-    noter("zone_entree", lieu: region.identifier)
-    if region.identifier == "travail" { prevenir("Arrivée détectée (zone)", Date()) }
+    guard let nom = nomDuTest(region) else { return }
+    noter("zone_entree", lieu: nom)
+    if nom == "travail" { prevenir("Arrivée détectée (zone)", Date()) }
   }
 
   func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-    noter("zone_sortie", lieu: region.identifier)
-    if region.identifier == "travail" { prevenir("Départ détecté (zone)", Date()) }
+    guard let nom = nomDuTest(region) else { return }
+    noter("zone_sortie", lieu: nom)
+    if nom == "travail" { prevenir("Départ détecté (zone)", Date()) }
   }
 
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

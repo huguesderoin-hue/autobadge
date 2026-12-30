@@ -1,12 +1,13 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
+import { autorisation, Autorisation, autoriser, lieuxSuivis, surveiller } from './auto';
 import {
-  absent, cleJour, CYCLES, dureeDue, Equipes, ferie, Horaire, horaire, instant, jourPlus, lundi, Modele, numJour, Poste, poste, Reglages,
+  absent, cleJour, CYCLES, dureeDue, Equipes, ferie, Horaire, horaire, instant, jourPlus, Lieu, lundi, Modele, numJour, plage, Poste, poste, Reglages, travaille,
 } from './coeur';
 import { Appli, chercherPosition } from './donnees';
 import { demander, permises } from './rappels';
-import { BLANC, Bouton, CHAMP, CLAIR, dur, duree, GRIS, GRIS2, Icone, JAUNE, JN, Lien, ligne, MC, MOIS, NOIR, Pas, Rond, T } from './theme';
+import { BLANC, Bouton, CHAMP, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JN, Lien, ligne, MC, MOIS, NOIR, Pas, Rond, T } from './theme';
 
 function Section({ titre, note, children }: { titre: string; note?: string; children: ReactNode }) {
   const [on, setOn] = useState(false);
@@ -207,28 +208,85 @@ function Feries({ r, t, mettre }: { r: Reglages; t: number; mettre: (x: Partial<
 
 function Lieux({ a, mettre }: { a: Appli; mettre: (x: Partial<Reglages>) => void }) {
   const l = a.d!.reglages.lieux;
-  const [nom, setNom] = useState(''), [etat, setEtat] = useState('');
+  const [nom, setNom] = useState(''), [etat, setEtat] = useState(''), [occupe, setOccupe] = useState(false);
+  const changer = (x: Lieu[]) => { mettre({ lieux: x }); surveiller(); };
   const ajouter = async () => {
+    const n = nom.trim();
+    setOccupe(true);
     setEtat('Recherche de la position…');
     const p = await chercherPosition();
+    setOccupe(false);
     if (!p) return setEtat('Position introuvable. Vérifie l’autorisation dans les réglages du téléphone.');
     if (p.precision > 100) return setEtat(`Position trop floue, à ${p.precision} mètres près. Réessaie dehors ou près d’une fenêtre.`);
-    a.changer((d) => ({ ...d, reglages: { ...d.reglages, lieux: [...d.reglages.lieux.filter((x) => x.nom !== nom.trim()), { nom: nom.trim(), lat: p.lat, lon: p.lon }] } }));
-    setEtat(`${nom.trim()} est enregistré, à ${p.precision} mètres près.`);
+    changer([...l.filter((x) => x.nom !== n), { nom: n, lat: p.lat, lon: p.lon, ...(/maison|domicile|chez moi/i.test(n) && { horsTravail: true }) }]);
+    setEtat(`${n} est enregistré, à ${p.precision} mètres près.`);
     setNom('');
   };
   return (
     <>
       {l.map((x) => (
         <View key={x.nom} style={ligne}>
-          <T gras style={{ color: BLANC, flexShrink: 1 }}>{x.nom}</T>
-          <Lien texte="Retirer" taille={15} action={() => mettre({ lieux: l.filter((y) => y !== x) })} />
+          <View style={{ flexShrink: 1 }}>
+            <T gras style={{ color: BLANC, lineHeight: 21 }}>{x.nom}</T>
+            <Lien texte={x.horsTravail ? 'N’est pas un lieu de travail' : 'Lieu de travail'} encre={CLAIR} taille={15} action={() => changer(l.map((y) => (y === x ? { ...x, horsTravail: !x.horsTravail } : y)))} />
+          </View>
+          <Lien texte="Retirer" taille={15} action={() => changer(l.filter((y) => y !== x))} />
         </View>
       ))}
-      <TextInput value={nom} onChangeText={setNom} placeholder="Atelier" placeholderTextColor="#8B90A3" maxLength={40} accessibilityLabel="Nom du lieu"
-        style={{ backgroundColor: CHAMP, color: BLANC, borderRadius: 16, minHeight: 52, paddingHorizontal: 14, fontSize: 17, fontFamily: 'Archivo-Moyen' }} />
-      <Bouton texte="Enregistrer l’endroit où je suis" action={ajouter} contour={GRIS2} encre={BLANC} haut={52} taille={16} inactif={!nom.trim()} />
+      {l.length < 10 && (
+        <>
+          <TextInput value={nom} onChangeText={setNom} placeholder="Atelier" placeholderTextColor="#8B90A3" maxLength={40} accessibilityLabel="Nom du lieu"
+            style={{ backgroundColor: CHAMP, color: BLANC, borderRadius: 16, minHeight: 52, paddingHorizontal: 14, fontSize: 17, fontFamily: 'Archivo-Moyen' }} />
+          <Bouton texte="Enregistrer l’endroit où je suis" action={ajouter} contour={GRIS2} encre={BLANC} haut={52} taille={16} inactif={!nom.trim() || occupe} />
+        </>
+      )}
       {!!etat && <T style={{ color: JAUNE, fontSize: 15, lineHeight: 21 }}>{etat}</T>}
+    </>
+  );
+}
+
+function Automatique({ a, mettre, tester }: { a: Appli; mettre: (x: Partial<Reglages>) => void; tester: () => void }) {
+  const d = a.d!, r = d.reglages, { auto } = r, lieux = lieuxSuivis(r.lieux);
+  const [droit, setDroit] = useState<Autorisation>();
+  const verifier = () => { autorisation().then((x) => { setDroit(x); surveiller(); }); };
+  useEffect(() => {
+    verifier();
+    const s = AppState.addEventListener('change', (x) => { if (x === 'active') verifier(); });
+    return () => s.remove();
+  }, []);
+  const poser = (x: Partial<Reglages['auto']>) => { mettre({ auto: { ...auto, ...x } }); surveiller(); };
+  const regler = (cle: 'avant' | 'apres' | 'departAvant', n: number, max: number) => () => poser({ [cle]: Math.min(max, Math.max(15, auto[cle] + n)) });
+  const auj = cleJour(a.maintenant), jour = Array.from({ length: 14 }, (_, i) => jourPlus(auj, i)).find((x) => travaille(d, x)), p = jour && plage(r, jour);
+  const manque = !lieux.length ? 'Enregistre d’abord ton travail dans « Mes lieux ».'
+    : droit && droit !== 'ok' ? 'Le téléphone doit pouvoir te situer même quand l’appli est fermée : choisis « Toujours ».' : '';
+  return (
+    <>
+      <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Tu arrives au travail, ta journée démarre. Tu en pars le soir, elle s’arrête. Ton téléphone reste en poche.</T>
+      <Choix<'oui' | 'non'> valeur={auto.actif ? 'oui' : 'non'} options={[['oui', 'Activé'], ['non', 'Désactivé']]} action={(v) => poser({ actif: v === 'oui' })} />
+      {auto.actif && !!manque && (
+        <View style={{ backgroundColor: JAUNE, borderRadius: 18, padding: 14, gap: 10 }}>
+          <T gras style={{ color: NOIR, fontSize: 16, lineHeight: 22 }}>{manque}</T>
+          {lieux.length > 0 && <Bouton texte="Autoriser la position" fond={NOIR} encre={BLANC} haut={52} taille={17}
+            action={async () => { if (!(await autoriser())) await Linking.openSettings(); verifier(); }} />}
+        </View>
+      )}
+      {auto.actif && !manque && p && (
+        <T gras style={{ color: BLANC, fontSize: 16, lineHeight: 22 }}>
+          {jour === auj ? 'Aujourd’hui' : JN[numJour(jour!)]} : arrivée notée entre {heure(p.arrivee[0])} et {heure(p.arrivee[1])}, départ noté à partir de {heure(p.depart)}. {lieux.map((x) => x.nom).join(', ')}.
+        </T>
+      )}
+      {auto.actif && (
+        <View>
+          <Pas nom="Avance possible" valeur={duree(auto.avant)} moins={regler('avant', -15, 180)} plus={regler('avant', 15, 180)} />
+          <Pas nom="Retard possible" valeur={duree(auto.apres)} moins={regler('apres', -15, 240)} plus={regler('apres', 15, 240)} />
+          <Pas nom="Départ en avance" valeur={duree(auto.departAvant)} dernier moins={regler('departAvant', -15, 240)} plus={regler('departAvant', 15, 240)} />
+        </View>
+      )}
+      {auto.actif && <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Sortir le midi n’arrête pas ta journée. Les boutons marchent toujours : le premier Start compte.</T>}
+      {auto.actif && Platform.OS === 'android' && (
+        <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Sur Samsung et Xiaomi, mets aussi la batterie de l’appli sur « Non restreinte » ou « Aucune restriction », sinon le téléphone peut l’endormir.</T>
+      )}
+      <Lien texte="Tester la détection" taille={15} action={tester} />
     </>
   );
 }
@@ -252,9 +310,7 @@ export default function EcranReglages({ a, tester }: { a: Appli; tester: () => v
       <Section titre="Mes congés"><Conges a={a} /></Section>
       <Section titre="Jours fériés" note="Déjà comptés comme non travaillés. Change-les si tu travailles ce jour-là."><Feries r={r} t={a.maintenant} mettre={mettre} /></Section>
       <Section titre="Mes lieux" note="Enregistre ton travail quand tu y es : tes journées porteront son nom."><Lieux a={a} mettre={mettre} /></Section>
-      <Section titre="Démarrage automatique" note="En cours de test. Cet écran vérifie si ton téléphone détecte bien tes arrivées et tes départs.">
-        <Bouton texte="Tester la détection" action={tester} contour={GRIS2} encre={BLANC} haut={52} taille={17} />
-      </Section>
+      <Section titre="Démarrage automatique"><Automatique a={a} mettre={mettre} tester={tester} /></Section>
       <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Tes heures sont seulement dans ce téléphone. Autobadge est un suivi personnel, sans valeur juridique.</T>
     </ScrollView>
   );

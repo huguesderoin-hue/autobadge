@@ -23,6 +23,10 @@ export function programmer(d: Donnees, t: number) {
       { identifier: 'stop', buttonTitle: 'Arrêter maintenant' },
       { identifier: 'stop-prevu', buttonTitle: 'Fini à l’heure prévue' },
     ]);
+    await Notifications.setNotificationCategoryAsync('sortie', [
+      { identifier: 'partir', buttonTitle: 'Oui, arrêter à cette heure' },
+      { identifier: 'encore', buttonTitle: 'Je travaille encore', options: { opensAppToForeground: false } },
+    ]);
     await Notifications.setNotificationCategoryAsync('pause', [{ identifier: 'reprendre', buttonTitle: 'Reprendre' }]);
     await Notifications.cancelAllScheduledNotificationsAsync();
     for (const x of rappels(d, t)) {
@@ -34,6 +38,18 @@ export function programmer(d: Donnees, t: number) {
     }
   }).catch(() => {});
 }
+
+/** Confirmation de l'automatique : visible, mais sans son. */
+export async function annoncer(id: string, titre: string, texte: string) {
+  if (Platform.OS === 'web') return;
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('badges', { name: 'Arrivées et départs', importance: Notifications.AndroidImportance.LOW });
+  }
+  await Notifications.scheduleNotificationAsync({
+    identifier: id, content: { title: titre, body: texte, sound: false }, trigger: Platform.OS === 'android' ? { channelId: 'badges' } : null,
+  }).catch(() => {});
+}
+export const retirer = (id: string) => (Platform.OS === 'web' ? Promise.resolve() : Notifications.dismissNotificationAsync(id).catch(() => {}));
 
 export type Reponse = { action: string; id: string };
 export function ecouter(f: (r: Reponse) => void) {

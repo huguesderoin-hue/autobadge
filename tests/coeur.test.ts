@@ -192,3 +192,54 @@ test('changer ses horaires ne réécrit pas le passé', () => {
   d = { ...d, reglages: { ...d.reglages, horaires: {}, equipes: { ...d.reglages.equipes, actif: true } } };
   assert.equal(C.ecart(d, d.journees[J], 0), avant); assert.equal(avant, 30);
 });
+
+const auto = () => { const d = C.vide(); return C.zone({ ...d, reglages: { ...d.reglages, auto: { ...d.reglages.auto, actif: true } } }, 'Atelier', false, t('6:00')).d; };
+test('automatique : arrivée et départ', () => {
+  let r = C.zone(auto(), 'Atelier', true, t('8:42')); assert.equal(r.effet, 'start'); assert.equal(r.d.journees[J].debut.source, 'auto'); assert.equal(r.d.journees[J].debut.heure, t('8:42'));
+  assert.equal(C.zone(r.d, 'Atelier', true, t('9:30')).d, r.d); // événement répété
+  r = C.zone(r.d, 'Atelier', false, t('17:12')); assert.equal(r.effet, 'stop'); assert.equal(r.d.journees[J].fin!.heure, t('17:12'));
+});
+test('automatique : premier état connu, rien n’est badgé', () => {
+  const d = { ...auto(), presence: undefined }; const r = C.zone(d, 'Atelier', true, t('8:42')); assert.equal(r.effet, undefined); assert.deepEqual(r.d.journees, {});
+});
+test('automatique : hors plage, congé, samedi, désactivé', () => {
+  for (const [d, x] of [[auto(), t('7:00')], [auto(), t('10:30')], [C.absent(auto(), J, 'conge'), t('8:30')], [auto(), t('8:30', '2027-01-09')], [{ ...auto(), reglages: C.vide().reglages }, t('8:30')]] as const)
+    assert.deepEqual(C.zone(d, 'Atelier', true, x).d.journees, {});
+});
+test('automatique : sortir le midi ne termine pas la journée', () => {
+  let d = C.zone(auto(), 'Atelier', true, t('8:30')).d; let r = C.zone(d, 'Atelier', false, t('12:35')); assert.equal(r.effet, undefined);
+  d = C.zone(r.d, 'Atelier', true, t('13:25')).d; assert.equal(d.journees[J].sortie, undefined); assert.equal(C.etat(d, t('14:00')), 'marche');
+  d = C.zone(d, 'Atelier', false, t('17:00')).d; assert.equal(compte(d).travail, 450);
+});
+test('automatique : revenu dans les 20 minutes, puis vrai départ', () => {
+  let d = C.zone(C.zone(auto(), 'Atelier', true, t('8:30')).d, 'Atelier', false, t('16:30')).d;
+  const r = C.zone(d, 'Atelier', true, t('16:44')); assert.equal(r.effet, 'annule'); assert.equal(C.etat(r.d, t('16:45')), 'marche'); assert.equal(r.d.journees[J].pauses.length, 0);
+  d = C.zone(r.d, 'Atelier', false, t('17:30')).d; assert.equal(d.journees[J].fin!.heure, t('17:30'));
+  assert.equal(C.zone(d, 'Atelier', true, t('18:30')).effet, undefined);
+});
+test('automatique : le bouton garde la priorité', () => {
+  const d = C.start(auto(), t('8:25')); const r = C.zone(d, 'Atelier', true, t('8:42')); assert.equal(r.effet, undefined); assert.equal(r.d.journees[J].debut.heure, t('8:25'));
+  const s = C.zone(C.stop(r.d, t('17:00')), 'Atelier', false, t('17:10')); assert.equal(s.d.journees[J].fin!.heure, t('17:00'));
+  assert.equal(C.zone(s.d, 'Atelier', true, t('17:15')).effet, undefined);
+});
+test('automatique : parti plus tôt, la bonne heure est proposée', () => {
+  let d = C.zone(C.zone(auto(), 'Atelier', true, t('8:30')).d, 'Atelier', false, t('14:12')).d;
+  d = C.rangerSortie(d, J, t('14:12'), { lat: 1, lon: 2, precision: 9, heure: 0 });
+  assert.equal(C.departProbable(d, t('15:00')), undefined); assert.equal(C.departProbable(d, t('19:00')), t('14:12'));
+  const r = C.rappels(d, t('15:00'))[0]; assert.equal(r.type, 'sortie'); assert.equal(r.heure, t('19:00')); assert.match(r.texte, /14h12/);
+  d = C.partirA(d, t('19:00')); assert.equal(d.journees[J].fin!.heure, t('14:12')); assert.equal(d.journees[J].fin!.position!.lat, 1); assert.equal(C.etat(d, t('19:01')), 'fini');
+});
+test('automatique : deux lieux de travail', () => {
+  let d = C.zone(auto(), 'Atelier', true, t('8:30')).d; d = C.zone(d, 'Atelier', false, t('10:00')).d; d = C.zone(d, 'Dépôt', true, t('10:20')).d;
+  assert.equal(C.zone(d, 'Atelier', false, t('10:21')).d, d); assert.equal(d.journees[J].sortie, undefined);
+  assert.equal(C.zone(d, 'Dépôt', false, t('17:00')).effet, 'stop');
+});
+test('automatique : équipe de nuit', () => {
+  const b = auto(); let d: C.Donnees = { ...b, reglages: { ...equipe('3x8r', '2027-01-04').reglages, auto: b.reglages.auto } }; const dem = C.jourPlus(J, 1);
+  d = C.zone(d, 'Usine', true, t('20:50')).d; assert.ok(d.journees[J]);
+  const r = C.zone(d, 'Usine', false, t('5:08', dem)); assert.equal(r.effet, 'stop'); assert.equal(r.d.journees[J].fin!.heure, t('5:08', dem));
+});
+test('automatique : lieu ajouté pendant une sortie, rien ne s’arrête', () => {
+  const d = C.zone(C.zone(auto(), 'Atelier', true, t('8:30')).d, 'Atelier', false, t('15:50')).d;
+  assert.equal(C.zone(d, 'Dépôt', false, t('16:10')).d, d);
+});
