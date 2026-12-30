@@ -21,8 +21,16 @@
     "android": {
       "package": "fr.autobadge.test",
       "versionCode": 1,
-      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#FFC92E" },
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FFC92E"
+      },
       "allowBackup": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "aab387e1-029e-41a5-bb20-1f86b1351dd1"
+      }
     }
   }
 }
