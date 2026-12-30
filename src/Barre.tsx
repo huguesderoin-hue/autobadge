@@ -8,7 +8,7 @@ export function axe(d: Donnees, jours: string[], t: number): [number, number] {
   let a = 420, b = 1140;
   for (const jour of jours) {
     const zero = instant(jour, 0), m = (x: number) => (x - zero) / MIN;
-    const j = d.journees[jour], hr = travaille(d, jour) ? horaire(d.reglages, jour) : undefined;
+    const j = d.journees[jour], hr = travaille(d, jour) ? j?.horaire ?? horaire(d.reglages, jour) : undefined;
     for (const x of [j && m(j.debut.heure), j && m(j.fin?.heure ?? t), hr?.debut, hr && (hr.fin > hr.debut ? hr.fin : hr.fin + 1440)]) {
       if (x == null) continue;
       a = Math.min(a, Math.floor(x / 60) * 60);
@@ -22,7 +22,7 @@ export default function Barre({ d, jour, j, t, bornes, haut = 16, clair }:
   { d: Donnees; jour: string; j?: Journee; t: number; bornes: [number, number]; haut?: number; clair?: boolean }) {
   const zero = instant(jour, 0), [a, b] = bornes;
   const x = (h: number) => Math.min(100, Math.max(0, (((h - zero) / MIN - a) / (b - a)) * 100));
-  const hr = travaille(d, jour) ? horaire(d.reglages, jour) : undefined;
+  const hr = travaille(d, jour) ? j?.horaire ?? horaire(d.reglages, jour) : undefined;
   const seg = (k: string, de: number, au: number, couleur: string, fin?: boolean) => (
     <View key={k} style={{
       position: 'absolute', left: `${x(de)}%`, width: `${Math.max(1, x(au) - x(de))}%`, backgroundColor: couleur,

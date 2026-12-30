@@ -15,14 +15,34 @@ export type Borne = {
   origine?: number;
 };
 export type Pause = { debut: number; fin?: number; payee: boolean };
-export type Journee = { jour: string; debut: Borne; fin?: Borne; pauses: Pause[]; /** Pause prévue pas prise : rien n'est déduit. */ sansPause?: boolean };
+export type Journee = { jour: string; debut: Borne; fin?: Borne; pauses: Pause[]; /** Horaire du jour au moment du Start : changer ses réglages ne réécrit pas le passé. */ horaire?: Horaire | null; /** Pause prévue pas prise : rien n'est déduit. */ sansPause?: boolean };
 export type Absence = 'conge' | 'off';
 /** Minutes depuis minuit. Une fin avant le début = équipe de nuit. */
 export type Horaire = { debut: number; fin: number; pauseA: number; pause: number };
+/** Matin, après-midi, nuit, repos. */
+export type Poste = 'M' | 'A' | 'N' | 'R';
+export type Equipes = {
+  actif: boolean;
+  modele: Modele;
+  /** Premier jour du cycle. */
+  ancre: string;
+  postes: Record<'M' | 'A' | 'N', Horaire>;
+  /** Jours changés à la main : échange, remplacement. */
+  exceptions: Record<string, Poste>;
+};
+export type Modele = '2x8' | '3x8' | '3x8r' | '5x8';
+const S = (p: Poste): Poste[] => [p, p, p, p, p, 'R', 'R'];
+export const CYCLES: Record<Modele, Poste[]> = {
+  '2x8': [...S('M'), ...S('A')],
+  '3x8': [...S('M'), ...S('A'), ...S('N')],
+  '3x8r': [...S('N'), ...S('A'), ...S('M')],
+  '5x8': ['M', 'M', 'A', 'A', 'N', 'N', 'R', 'R', 'R', 'R'],
+};
 export type Lieu = { nom: string; lat: number; lon: number };
 export type Reglages = {
   /** 1 = lundi … 7 = dimanche. Absent = non travaillé. */
   horaires: Partial<Record<number, Horaire>>;
+  equipes: Equipes;
   /** Jours fériés travaillés, par date. */
   feriesTravailles: string[];
   lieux: Lieu[];
@@ -39,7 +59,12 @@ export type Etat = 'arret' | 'marche' | 'pause' | 'fini';
 
 const TYPE: Horaire = { debut: 510, fin: 1020, pauseA: 750, pause: 60 };
 export const REGLAGES: Reglages = {
-  horaires: { 1: TYPE, 2: TYPE, 3: TYPE, 4: TYPE, 5: TYPE }, feriesTravailles: [], lieux: [],
+  horaires: { 1: TYPE, 2: TYPE, 3: TYPE, 4: TYPE, 5: TYPE },
+  equipes: {
+    actif: false, modele: '3x8', ancre: '2027-01-04', exceptions: {},
+    postes: { M: { debut: 300, fin: 780, pauseA: 540, pause: 0 }, A: { debut: 780, fin: 1260, pauseA: 1020, pause: 0 }, N: { debut: 1260, fin: 300, pauseA: 60, pause: 0 } },
+  },
+  feriesTravailles: [], lieux: [],
   auto: { actif: false, avant: 60, apres: 90, departAvant: 60 },
 };
 export const vide = (): Donnees => ({ version: 1, journees: {}, absences: {}, reglages: REGLAGES });
@@ -100,7 +125,7 @@ export function etat(d: Donnees, t: number): Etat {
 
 /** La pause du midi prévue, si rien ne dit que la personne l'a prise autrement ou refusée. */
 export function repasPrevu(j: Journee, r: Reglages): [number, number] | undefined {
-  const h = horaire(r, j.jour);
+  const h = horaireDe(j, r);
   if (!h?.pause || j.sansPause) return undefined;
   const [a, b] = fenetrePause(j.jour, h);
   // Arrivé pendant le repas : la personne vient de dire qu'elle travaille.
@@ -149,7 +174,7 @@ export function start(d: Donnees, t: number, source: Source = 'main', heure = t)
   if (source === 'auto' && d.absences[jour]) return d;
   const debut: Borne = { heure, source: heure === t || source === 'auto' ? source : 'rattrape' };
   const { [jour]: _, ...absences } = d.absences;
-  return poser({ ...d, absences }, { jour, debut, pauses: [] });
+  return poser({ ...d, absences }, { jour, horaire: horaire(d.reglages, jour) ?? null, debut, pauses: [] });
 }
 
 export function pause(d: Donnees, t: number, payee = false): Donnees {
@@ -211,11 +236,11 @@ export function corriger(d: Donnees, jour: string, sens: 'debut' | 'fin', heure:
 
 /** Remplit après coup une journée oubliée. Aucune position : on ne l'invente pas. */
 export function completer(d: Donnees, jour: string, t: number): Donnees {
-  const hr = d.reglages.horaires[numJour(jour)] ?? TYPE;
+  const hr = horaire(d.reglages, jour) ?? TYPE;
   const debut = instant(jour, hr.debut), fin = instant(jour, apres(hr.debut, hr.fin));
   if (d.journees[jour] || fin > t) return d;
   const borne = (heure: number): Borne => ({ heure, source: 'rattrape', position: null });
-  return poser(absent(d, jour, undefined), { jour, debut: borne(debut), fin: borne(fin), pauses: [] });
+  return poser(absent(d, jour, undefined), { jour, horaire: horaire(d.reglages, jour) ?? null, debut: borne(debut), fin: borne(fin), pauses: [] });
 }
 
 export function absent(d: Donnees, jour: string, type: Absence | undefined): Donnees {
@@ -226,7 +251,21 @@ export function absent(d: Donnees, jour: string, type: Absence | undefined): Don
 // --- Calculs, en minutes entières ---
 
 const apres = (debut: number, x: number) => (x > debut ? x : x + 1440);
-export const horaire = (r: Reglages, jour: string): Horaire | undefined => r.horaires[numJour(jour)];
+const ecartJours = (a: string, b: string) => Math.round((instant(b, 720) - instant(a, 720)) / (1440 * MIN));
+/** Le poste du jour, pour qui travaille en équipe. */
+export function poste(r: Reglages, jour: string): Poste | undefined {
+  const e = r.equipes;
+  if (!e.actif) return undefined;
+  const cycle = CYCLES[e.modele], n = cycle.length;
+  return e.exceptions[jour] ?? cycle[((ecartJours(e.ancre, jour) % n) + n) % n];
+}
+export function horaire(r: Reglages, jour: string): Horaire | undefined {
+  const p = poste(r, jour);
+  if (!p) return r.horaires[numJour(jour)];
+  return p === 'R' ? undefined : r.equipes.postes[p];
+}
+/** Horaire d'une journée badgée : celui du jour où elle a été faite. */
+const horaireDe = (j: Journee, r: Reglages) => (j.horaire === undefined ? horaire(r, j.jour) : j.horaire ?? undefined);
 export const dureeDue = (h: Horaire) => apres(h.debut, h.fin) - h.debut - h.pause;
 export const fenetrePause = (jour: string, h: Horaire): [number, number] =>
   [instant(jour, apres(h.debut, h.pauseA)), instant(jour, apres(h.debut, h.pauseA) + h.pause)];
@@ -245,9 +284,10 @@ export function compter(j: Journee, r: Reglages, t: number): Compte {
 
 export function travaille(d: Donnees, jour: string): boolean {
   const r = d.reglages;
-  return !!horaire(r, jour) && !d.absences[jour] && (!ferie(jour) || r.feriesTravailles.includes(jour));
+  const j = d.journees[jour];
+  return !!(j ? horaireDe(j, r) : horaire(r, jour)) && !d.absences[jour] && (!ferie(jour) || r.feriesTravailles.includes(jour));
 }
-export const prevu = (d: Donnees, jour: string) => (travaille(d, jour) ? dureeDue(horaire(d.reglages, jour)!) : 0);
+export const prevu = (d: Donnees, jour: string) => (travaille(d, jour) ? dureeDue((d.journees[jour] ? horaireDe(d.journees[jour], d.reglages) : horaire(d.reglages, jour))!) : 0);
 /** Solde d'une journée finie. Un jour de repos travaillé compte en entier. */
 export const ecart = (d: Donnees, j: Journee, t: number) => (j.fin ? compter(j, d.reglages, t).travail - prevu(d, j.jour) : 0);
 /** Heures supplémentaires du jour, en direct. Une journée courte n'en retire jamais. */
@@ -303,7 +343,7 @@ const h = (m: number) => `${Math.floor(m / 60)}h${p2(m % 60)}`;
 
 /** Un jour sans horaire : on ne s'inquiète qu'au bout de 10 heures. */
 export function finPrevue(j: Journee, r: Reglages): number {
-  const x = horaire(r, j.jour);
+  const x = horaireDe(j, r);
   return x ? instant(j.jour, apres(x.debut, x.fin)) : j.debut.heure + 600 * MIN;
 }
 export function rappels(d: Donnees, t: number, joursDevant = 7): Rappel[] {
@@ -316,7 +356,7 @@ export function rappels(d: Donnees, t: number, joursDevant = 7): Rappel[] {
     });
     const p = j.pauses.find((x) => !x.fin);
     if (p) l.push({
-      id: `pause-${p.debut}`, type: 'pause', heure: p.debut + ((horaire(r, j.jour)?.pause || 15) + 10) * MIN,
+      id: `pause-${p.debut}`, type: 'pause', heure: p.debut + ((horaireDe(j, r)?.pause || 15) + 10) * MIN,
       titre: 'Toujours en pause ?', texte: 'Appuie sur Reprendre si tu as recommencé.',
     });
   }
@@ -341,7 +381,7 @@ export function lire(texte: string): Donnees | undefined {
   try {
     const x = JSON.parse(texte);
     if (x?.version !== 1 || typeof x.journees !== 'object') return undefined;
-    return { ...vide(), ...x, reglages: { ...REGLAGES, ...x.reglages, auto: { ...REGLAGES.auto, ...x.reglages?.auto } } };
+    return { ...vide(), ...x, reglages: { ...REGLAGES, ...x.reglages, auto: { ...REGLAGES.auto, ...x.reglages?.auto }, equipes: { ...REGLAGES.equipes, ...x.reglages?.equipes } } };
   } catch {
     return undefined;
   }

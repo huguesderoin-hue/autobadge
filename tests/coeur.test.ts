@@ -171,3 +171,24 @@ test('reprise dans la journée : le midi déjà passé reste déduit', () => {
   let d = C.stop(C.start(C.vide(), t('8:30')), t('14:30')); d = C.stop(C.start(d, t('15:00')), t('17:00'));
   assert.equal(compte(d).travail, 510 - 60 - 30);
 });
+const equipe = (modele: C.Modele, ancre: string, exceptions = {}) => { const d = C.vide(); return { ...d, reglages: { ...d.reglages, equipes: { ...d.reglages.equipes, actif: true, modele, ancre, exceptions } } }; };
+test('3x8 : une semaine de chaque, week-end de repos', () => {
+  const r = equipe('3x8', '2027-01-04').reglages; const s = (x: string) => [0, 1, 2, 3, 4, 5, 6].map((i) => C.poste(r, C.jourPlus(x, i))).join('');
+  assert.deepEqual(['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25', '2026-12-28'].map(s), ['MMMMMRR', 'AAAAARR', 'NNNNNRR', 'MMMMMRR', 'NNNNNRR']);
+  assert.equal(s('2027-03-29'), 'MMMMMRR'); // après le changement d'heure
+});
+test('5x8 : cycle de 10 jours, et échange d’un jour', () => {
+  const r = equipe('5x8', '2027-01-05', { '2027-01-06': 'N' }).reglages;
+  assert.equal(Array.from({ length: 12 }, (_, i) => C.poste(r, C.jourPlus('2027-01-05', i))).join(''), 'MNAANNRRRRMM');
+  assert.equal(C.horaire(r, '2027-01-11'), undefined); assert.equal(C.dureeDue(C.horaire(r, '2027-01-09')!), 480);
+});
+test('semaine de nuit : rien en plus, rien à compléter à tort', () => {
+  let d: C.Donnees = equipe('3x8r', '2027-01-04'); for (let i = 0; i < 5; i++) { const x = C.jourPlus('2027-01-04', i); d = C.stop(C.start(d, t('21:00', x)), t('5:10', C.jourPlus(x, 1))); }
+  const s = C.semaine(d, J, t('12:00', '2027-01-10')); assert.equal(s.travail, 5 * 490); assert.equal(s.supp, 50); assert.equal(s.du, 2400);
+  assert.ok(!C.aCompleter(d, '2027-01-09', t('12:00', '2027-01-10')));
+});
+test('changer ses horaires ne réécrit pas le passé', () => {
+  let d = journee('8:30', '17:30'); const avant = C.ecart(d, d.journees[J], 0);
+  d = { ...d, reglages: { ...d.reglages, horaires: {}, equipes: { ...d.reglages.equipes, actif: true } } };
+  assert.equal(C.ecart(d, d.journees[J], 0), avant); assert.equal(avant, 30);
+});

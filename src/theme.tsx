@@ -20,6 +20,7 @@ export const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Jui
 export const MC = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 export const JL = ['', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
 export const JN = ['', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+export const POSTES = { M: 'Matin', A: 'Après-midi', N: 'Nuit', R: 'Repos' } as const;
 export const CHAMP = '#2A2F40', ROUGE = '#E8553C';
 
 const TRACES = {

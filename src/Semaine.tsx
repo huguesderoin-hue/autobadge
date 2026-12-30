@@ -3,10 +3,10 @@ import { Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react
 
 import Barre, { axe } from './Barre';
 import {
-  absent, aCompleter, Borne, cleJour, completer, compter, corriger, ferie, horaire, jourPlus, lienCarte, MIN, numJour, numSemaine, prevu, semaine, supp,
+  absent, aCompleter, Borne, cleJour, completer, compter, corriger, ferie, horaire, jourPlus, lienCarte, MIN, numJour, numSemaine, poste, prevu, semaine, supp,
 } from './coeur';
 import type { Appli } from './donnees';
-import { BLANC, Bouton, CadreSupp, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JL, Lien, ligne, MC, NOIR, plus, Rond, T } from './theme';
+import { BLANC, Bouton, CadreSupp, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JL, Lien, ligne, MC, NOIR, plus, POSTES, Rond, T } from './theme';
 
 export default function Semaine({ a, depart }: { a: Appli; depart?: string }) {
   const d = a.d!, t = a.maintenant, auj = cleJour(t), { width } = useWindowDimensions();
@@ -34,13 +34,14 @@ export default function Semaine({ a, depart }: { a: Appli; depart?: string }) {
       </View>
     );
   };
-  const carte = (nom: string, b?: Borne) => b?.position && (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${nom} sur la carte`} onPress={() => Linking.openURL(lienCarte(b.position!))}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 44, opacity: pressed ? 0.6 : 1 })}>
-      <Icone nom="lieu" taille={16} />
-      {width >= 350 && <T gras style={{ color: JAUNE, fontSize: 14 }}>{nom}</T>}
+  // L'heure et son repère ouvrent la carte ; « Modifier » ouvre la correction. Rien d'autre n'est cliquable.
+  const carte = (nom: string, b: Borne) => b.position ? (
+    <Pressable accessibilityRole="link" accessibilityLabel={`${nom} à ${heure(b.heure)}, voir sur la carte`} onPress={() => Linking.openURL(lienCarte(b.position!))}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, opacity: pressed ? 0.6 : 1 })}>
+      <Icone nom="lieu" taille={17} />
+      <T gras style={{ color: JAUNE, fontSize: 16 }}>{heure(b.heure)}</T>
     </Pressable>
-  );
+  ) : <T gras style={{ color: BLANC, fontSize: 16 }}>{heure(b.heure)}</T>;
 
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: 28, gap: 14 }}>
@@ -66,29 +67,31 @@ export default function Semaine({ a, depart }: { a: Appli; depart?: string }) {
             // Un samedi passé reste ouvrable, pour y ajouter une journée oubliée.
             if (jour > auj) return null;
           }
+          const p0 = poste(d.reglages, jour), h0 = horaire(d.reglages, jour);
+          // Une journée faite avec un autre horaire ne prend pas le nom du poste actuel.
+          const po = !j || (j.horaire?.debut === h0?.debut && j.horaire?.fin === h0?.fin) ? p0 : undefined, modif = j && (j.debut.origine != null || j.fin?.origine != null);
           const c = j && compter(j, d.reglages, t), sup = j ? supp(d, j, t) : 0;
           const valeur = c ? duree(c.travail) : d.absences[jour] === 'conge' ? 'congé' : d.absences[jour] ? 'off' : f && !prevu(d, jour) ? 'férié' : '–';
           return (
             <View key={jour} style={{ borderTopWidth: 1, borderTopColor: GRIS2, marginTop: 6, paddingTop: 10, paddingBottom: 6 }}>
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => ouvrir(jour)} style={{ gap: 6, paddingBottom: 4 }}>
+              <View style={{ gap: 6, paddingBottom: 4 }}>
                 <View style={ligne}>
-                  <T gras style={{ color: BLANC, fontSize: 16 }}>{JL[numJour(jour)]} {Number(jour.slice(8))}</T>
-                  {manque ? <T gras style={{ color: JAUNE, fontSize: 16, textDecorationLine: 'underline' }}>À compléter</T> : (
-                    <T gras style={{ color: BLANC, fontSize: 16 }}>{!!sup && <T gras style={{ color: JAUNE, fontSize: 16 }}>{plus(sup)}{'   '}</T>}{valeur}</T>
-                  )}
+                  <T gras style={{ color: BLANC, fontSize: 16 }}>{JL[numJour(jour)]} {Number(jour.slice(8))}{po ? <T style={{ color: CLAIR, fontSize: 15 }}>{`  ${POSTES[po]}`}</T> : null}</T>
+                  <T gras style={{ color: manque ? JAUNE : BLANC, fontSize: 16 }}>{!!sup && <T gras style={{ color: JAUNE, fontSize: 16 }}>{plus(sup)}{'   '}</T>}{manque ? 'À compléter' : valeur}</T>
                 </View>
                 <View style={{ flexDirection: 'row' }}><Barre d={d} jour={jour} j={j} t={t} bornes={bornes} /></View>
-              </Pressable>
-              {j && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <Pressable accessibilityRole="button" onPress={() => ouvrir(jour)} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
-                    <T numberOfLines={1} style={{ color: BLANC, fontSize: 15, textDecorationLine: 'underline' }}>
-                      {heure(j.debut.heure)}–{j.fin ? heure(j.fin.heure) : 'en cours'}{j.debut.origine != null || j.fin?.origine != null ? ' modifiée' : j.debut.lieu ? ` ${j.debut.lieu}` : ''}
-                    </T>
-                  </Pressable>
-                  {carte('Arrivée', j.debut)}
-                  {carte('Départ', j.fin)}
-                </View>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
+                {j && carte('Arrivée', j.debut)}
+                {j && <Icone nom="fleche" taille={16} couleur={CLAIR} />}
+                {j && (j.fin ? carte('Départ', j.fin) : <T style={{ color: CLAIR, fontSize: 15 }}>en cours</T>)}
+                <View style={{ flex: 1 }} />
+                {(j || jour <= auj || d.absences[jour]) && <Lien texte={on ? 'Fermer' : j || d.absences[jour] ? 'Modifier' : 'Ajouter'} taille={15} action={() => ouvrir(jour)} />}
+              </View>
+              {j && !!(j.debut.lieu || j.fin?.lieu || modif) && (
+                <T style={{ color: CLAIR, fontSize: 15, lineHeight: 20, marginTop: -6, paddingBottom: 6 }}>
+                  {[...new Set([j.debut.lieu, j.fin?.lieu].filter(Boolean)), modif && 'heure modifiée'].filter(Boolean).join(', ')}
+                </T>
               )}
               {on && j && (
                 <View style={{ gap: 12, paddingBottom: 10 }}>

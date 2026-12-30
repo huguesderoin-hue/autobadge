@@ -1,6 +1,5 @@
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
-import Barre, { axe } from './Barre';
 import {
   aCompleter, bilan, Borne, cleJour, compter, courante, enPause, entre, etat, ferie, finEstimee, horaire, jourPlus, MIN, numJour, prevu, semaine, supp,
 } from './coeur';
@@ -13,7 +12,7 @@ export const COULEURS = {
   marche: { fond: JAUNE, encre: NOIR }, pause: { fond: BLANC, encre: NOIR },
 };
 
-export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jour?: string) => void }) {
+export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jour: string) => void }) {
   const { width } = useWindowDimensions();
   const d = a.d!, t = a.maintenant, e = etat(d, t), j = courante(d, t), auj = cleJour(t), jour = j?.jour ?? auj;
   const { encre } = COULEURS[e], sombre = encre === BLANC, carte = sombre ? GRIS : e === 'pause' ? '#ECECE8' : '#F2B70F';
@@ -45,7 +44,6 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
       </T>
     </View>
   );
-  const jours = sem.jours.filter((x) => d.journees[x] || horaire(d.reglages, x)), bornes = axe(d, jours, t);
   const gros = Math.min(176, width * 0.41);
 
   return (
@@ -120,22 +118,6 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
           <Icone nom="suite" couleur={encre} />
         </Pressable>
       )}
-
-      <Pressable accessibilityRole="button" onPress={() => allerSemaine()} style={{ borderTopWidth: 1, borderTopColor: '#7A819966', paddingTop: 14, gap: 6 }}>
-        <View style={ligne}>
-          <T gras style={{ color: encre, fontSize: 16 }}>Cette semaine</T>
-          <T gras style={{ color: encre, fontSize: 16 }}>{dur(sem.travail)} sur {dur(sem.du)}</T>
-        </View>
-        {jours.map((x) => (
-          <View key={x} style={{ flexDirection: 'row', alignItems: 'center', height: 26, gap: 8 }}>
-            <T style={{ color: encre, fontSize: 15, width: 38 }}>{JL[numJour(x)]}</T>
-            <Barre d={d} jour={x} j={d.journees[x]} t={t} bornes={bornes} haut={13} clair={!sombre} />
-            <T gras style={{ color: encre, fontSize: 15, width: 52, textAlign: 'right' }}>
-              {d.journees[x] ? duree(compter(d.journees[x], d.reglages, t).travail) : d.absences[x] === 'conge' ? 'congé' : d.absences[x] ? 'off' : ferie(x) && !prevu(d, x) ? 'férié' : '–'}
-            </T>
-          </View>
-        ))}
-      </Pressable>
     </ScrollView>
   );
 }
