@@ -25,6 +25,7 @@ export default function App() {
   const a = useAppli();
   const [onglet, setOnglet] = useState(0);
   const [jour, setJour] = useState<string>();
+  const [auto, setAuto] = useState(false);
   const [test, setTest] = useState(false);
   const ref = useRef(a);
   useEffect(() => { ref.current = a; });
@@ -64,16 +65,16 @@ export default function App() {
       <StatusBar style={encre === NOIR ? 'dark' : 'light'} />
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: fond }}>
         <View style={{ flex: 1 }}>
-          {onglet === 0 && <Badge a={a} allerSemaine={(x) => { setJour(x); setOnglet(1); }} />}
+          {onglet === 0 && <Badge a={a} allerSemaine={(x) => { setJour(x); setOnglet(1); }} reglerAuto={() => { setAuto(true); setOnglet(3); }} />}
           {onglet === 1 && <Semaine a={a} depart={jour} />}
           {onglet === 2 && <Export a={a} />}
-          {onglet === 3 && <EcranReglages a={a} tester={() => setTest(true)} />}
+          {onglet === 3 && <EcranReglages a={a} auto={auto} tester={() => setTest(true)} />}
         </View>
       </SafeAreaView>
       <SafeAreaView edges={['bottom']} style={{ backgroundColor: '#0B0D14', borderTopWidth: 2, borderTopColor: JAUNE }}>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingTop: 8, paddingBottom: 6, paddingHorizontal: 8 }}>
           {ONGLETS.map(([icone, nom], i) => (
-            <Pressable key={nom} accessibilityRole="tab" accessibilityState={{ selected: i === onglet }} onPress={() => { setJour(undefined); setOnglet(i); }}
+            <Pressable key={nom} accessibilityRole="tab" accessibilityState={{ selected: i === onglet }} onPress={() => { setJour(undefined); setAuto(false); setOnglet(i); }}
               style={{ flex: 1, minHeight: 52, alignItems: 'center', gap: 3 }}>
               <View style={{ paddingHorizontal: 14, paddingVertical: 3, borderRadius: 16, backgroundColor: i === onglet ? JAUNE : 'transparent' }}>
                 <Icone nom={icone} couleur={i === onglet ? NOIR : JAUNE} />

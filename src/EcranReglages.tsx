@@ -9,8 +9,8 @@ import { Appli, chercherPosition } from './donnees';
 import { demander, permises } from './rappels';
 import { BLANC, Bouton, CHAMP, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JN, Lien, ligne, MC, MOIS, NOIR, Pas, Rond, T } from './theme';
 
-function Section({ titre, note, children }: { titre: string; note?: string; children: ReactNode }) {
-  const [on, setOn] = useState(false);
+function Section({ titre, note, ouverte, children }: { titre: string; note?: string; ouverte?: boolean; children: ReactNode }) {
+  const [on, setOn] = useState(!!ouverte);
   return (
     <View style={{ backgroundColor: GRIS, borderRadius: 24 }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOn(!on)} style={{ ...ligne, minHeight: 60, paddingHorizontal: 18 }}>
@@ -291,11 +291,14 @@ function Automatique({ a, mettre, tester }: { a: Appli; mettre: (x: Partial<Regl
   );
 }
 
-export default function EcranReglages({ a, tester }: { a: Appli; tester: () => void }) {
+export default function EcranReglages({ a, tester, auto }: { a: Appli; tester: () => void; /** Arrivé depuis « Automatique » : ouvre ce qui manque. */ auto?: boolean }) {
   const r = a.d!.reglages;
+  const [sansLieu] = useState(!lieuxSuivis(r.lieux).length);
   const [notif, setNotif] = useState(true);
   useEffect(() => { permises().then(setNotif); }, []);
   const mettre = (x: Partial<Reglages>) => a.changer((d) => ({ ...d, reglages: { ...d.reglages, ...x } }));
+  const lieux = <Section titre="Mes lieux" ouverte={auto && sansLieu} note="Enregistre ton travail quand tu y es : tes journées porteront son nom."><Lieux a={a} mettre={mettre} /></Section>;
+  const automatique = <Section titre="Démarrage automatique" ouverte={auto}><Automatique a={a} mettre={mettre} tester={tester} /></Section>;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: 28, gap: 16 }}>
       <T gras accessibilityRole="header" style={{ color: BLANC, fontSize: 32, lineHeight: 36, letterSpacing: -0.5 }}>Réglages</T>
@@ -306,11 +309,11 @@ export default function EcranReglages({ a, tester }: { a: Appli; tester: () => v
             action={async () => { const x = await demander(); setNotif(x.granted); if (!x.granted && !x.canAskAgain) Linking.openSettings(); }} />
         </View>
       )}
+      {auto && <>{lieux}{automatique}</>}
       <Section titre="Mes horaires"><Horaires r={r} t={a.maintenant} mettre={mettre} /></Section>
       <Section titre="Mes congés"><Conges a={a} /></Section>
       <Section titre="Jours fériés" note="Déjà comptés comme non travaillés. Change-les si tu travailles ce jour-là."><Feries r={r} t={a.maintenant} mettre={mettre} /></Section>
-      <Section titre="Mes lieux" note="Enregistre ton travail quand tu y es : tes journées porteront son nom."><Lieux a={a} mettre={mettre} /></Section>
-      <Section titre="Démarrage automatique"><Automatique a={a} mettre={mettre} tester={tester} /></Section>
+      {!auto && <>{lieux}{automatique}</>}
       <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Tes heures sont seulement dans ce téléphone. Autobadge est un suivi personnel, sans valeur juridique.</T>
     </ScrollView>
   );

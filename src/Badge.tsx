@@ -1,8 +1,10 @@
-import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import {
   aCompleter, bilan, Borne, cleJour, compter, courante, departProbable, enPause, entre, etat, ferie, finEstimee, horaire, jourPlus, MIN, numJour, prevu, semaine, supp,
 } from './coeur';
+import { autorisation, Autorisation, lieuxSuivis, surveiller } from './auto';
 import type { Appli } from './donnees';
 import { BLANC, Bouton, CLAIR, dur, duree, GRIS, h, Icone, JAUNE, JL, JN, Lien, ligne, MC, MOIS, NOIR, plus, ROUGE, T } from './theme';
 
@@ -12,7 +14,39 @@ export const COULEURS = {
   marche: { fond: JAUNE, encre: NOIR }, pause: { fond: BLANC, encre: NOIR },
 };
 
-export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jour: string) => void }) {
+/** Automatique ou manuel, sans passer par les réglages. */
+function Mode({ a, encre, fond, regler }: { a: Appli; encre: string; fond: string; regler: () => void }) {
+  const r = a.d!.reglages, { actif } = r.auto;
+  const [droit, setDroit] = useState<Autorisation>('ok');
+  useEffect(() => {
+    const voir = () => { autorisation().then(setDroit); };
+    voir();
+    const s = AppState.addEventListener('change', (x) => { if (x === 'active') voir(); });
+    return () => s.remove();
+  }, [actif]);
+  const manque = !lieuxSuivis(r.lieux).length ? 'Il manque ton lieu de travail' : droit !== 'ok' ? 'Il manque l’accès à ta position' : '';
+  const choisir = (x: boolean) => () => {
+    if (x === actif) { if (x && manque) regler(); return; }
+    a.changer((d) => ({ ...d, reglages: { ...d.reglages, auto: { ...d.reglages.auto, actif: x } } }));
+    surveiller();
+    if (x && manque) regler();
+  };
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', borderRadius: 26, padding: 4, backgroundColor: fond }}>
+        {([[true, 'Automatique'], [false, 'Manuel']] as const).map(([x, nom]) => (
+          <Pressable key={nom} accessibilityRole="button" accessibilityState={{ selected: x === actif }} onPress={choisir(x)}
+            style={{ flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: x === actif ? encre : 'transparent' }}>
+            <T gras style={{ color: x === actif ? (encre === NOIR ? BLANC : NOIR) : encre, fontSize: 16, lineHeight: 21 }}>{nom}</T>
+          </Pressable>
+        ))}
+      </View>
+      {actif && !!manque && <View style={{ alignItems: 'center' }}><Lien texte={`${manque} : régler`} taille={15} encre={encre} action={regler} /></View>}
+    </View>
+  );
+}
+
+export default function Badge({ a, allerSemaine, reglerAuto }: { a: Appli; allerSemaine: (jour: string) => void; reglerAuto: () => void }) {
   const { width } = useWindowDimensions();
   const d = a.d!, t = a.maintenant, e = etat(d, t), j = courante(d, t), auj = cleJour(t), jour = j?.jour ?? auj;
   const { encre } = COULEURS[e], sombre = encre === BLANC, carte = sombre ? GRIS : e === 'pause' ? '#ECECE8' : '#F2B70F';
@@ -83,6 +117,8 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
           <Lien texte={`Rester en pause après ${h(p.reprise)}`} action={a.prolonger} encre={encre} />
         </View>
       )}
+
+      <Mode a={a} encre={encre} fond={carte} regler={reglerAuto} />
 
       {parti && (
         <View style={{ backgroundColor: carte, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14, gap: 10 }}>
