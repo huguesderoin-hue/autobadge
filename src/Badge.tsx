@@ -2,7 +2,7 @@ import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import Barre, { axe } from './Barre';
 import {
-  aCompleter, bilan, Borne, cleJour, compter, courante, entre, etat, ferie, finEstimee, horaire, jourPlus, MIN, numJour, prevu, semaine, supp,
+  aCompleter, bilan, Borne, cleJour, compter, courante, enPause, entre, etat, ferie, finEstimee, horaire, jourPlus, MIN, numJour, prevu, semaine, supp,
 } from './coeur';
 import type { Appli } from './donnees';
 import { BLANC, Bouton, CLAIR, dur, duree, GRIS, h, Icone, JAUNE, JL, JN, Lien, ligne, MC, MOIS, NOIR, plus, ROUGE, T } from './theme';
@@ -19,7 +19,7 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
   const { encre } = COULEURS[e], sombre = encre === BLANC, carte = sombre ? GRIS : e === 'pause' ? '#ECECE8' : '#F2B70F';
   const doux = sombre ? CLAIR : NOIR, accent = sombre ? JAUNE : NOIR;
   const c = j && compter(j, d.reglages, t), du = prevu(d, jour), reste = du - (c?.travail ?? 0), hr = horaire(d.reglages, jour);
-  const p = j?.pauses.find((x) => !x.fin), [, mois, num] = jour.split('-').map(Number);
+  const p = j && enPause(j, d.reglages, t), [, mois, num] = jour.split('-').map(Number);
   const sem = semaine(d, jour, t), leMois = bilan(d, entre(d, `${jour.slice(0, 7)}-01`, `${jour.slice(0, 7)}-31`), t);
   const repos = d.absences[jour] ? (d.absences[jour] === 'conge' ? 'En congé' : 'Jour off') : ferie(jour) && !du ? 'Jour férié' : '';
   const titre = { marche: 'En cours', pause: 'En pause', fini: 'Arrêté', arret: repos || 'Pas commencé' }[e];
@@ -28,8 +28,9 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
   const oublis = premiere ? Array.from({ length: 14 }, (_, i) => jourPlus(auj, -1 - i)).filter((x) => x > premiere && aCompleter(d, x, t)) : [];
 
   const faits: [string, string][] = [];
-  if (e === 'pause') faits.push(['En pause depuis', dur(Math.floor((t - p!.debut) / MIN)) || '0 min']);
-  if (du && !j) faits.push(['Prévu', dur(du)], ['Début', dur(hr!.debut)], ['Fin', dur(hr!.fin)]);
+  if (e === 'pause') faits.push(['En pause depuis', dur(Math.floor((t - p!.debut) / MIN))]);
+  if (p?.reprise) faits.push(['Reprise', h(p.reprise)], ...(reste > 0 ? [['Fin prévue', h(finEstimee(d, j!, t))] as [string, string]] : []));
+  else if (du && !j) faits.push(['Prévu', dur(du)], ['Début', dur(hr!.debut)], ['Fin', dur(hr!.fin)]);
   else if (du) {
     faits.push(['Prévu', dur(du)]);
     if (reste > 0) faits.push(['Reste', dur(reste)]);
@@ -75,6 +76,12 @@ export default function Badge({ a, allerSemaine }: { a: Appli; allerSemaine: (jo
             ? <Bouton texte="Pause" action={a.pause} fond={BLANC} encre={NOIR} haut={108} taille={28} style={{ flex: 1 }} />
             : <Bouton texte="Reprendre" action={a.reprendre} fond={JAUNE} encre={NOIR} haut={108} taille={24} style={{ flex: 1.25 }} />}
           <Bouton texte="Stop" action={() => a.stop()} fond={NOIR} encre={BLANC} haut={108} taille={28} style={{ flex: 1 }} />
+        </View>
+      )}
+
+      {p?.reprise && (
+        <View style={{ alignItems: 'center', marginVertical: -8 }}>
+          <Lien texte={`Rester en pause après ${h(p.reprise)}`} action={a.prolonger} encre={encre} />
         </View>
       )}
 

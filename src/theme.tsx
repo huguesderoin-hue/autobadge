@@ -11,7 +11,7 @@ export const heure = (t: number) => {
 };
 export const duree = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 /** « 7 h 45 » */
-export const dur = (m: number) => (m < 60 && m > 0 ? `${m}\u00A0min` : `${Math.floor(m / 60)}\u00A0h${m % 60 ? `\u00A0${String(m % 60).padStart(2, '0')}` : ''}`);
+export const dur = (m: number) => (m < 60 ? `${m}\u00A0min` : `${Math.floor(m / 60)}\u00A0h${m % 60 ? `\u00A0${String(m % 60).padStart(2, '0')}` : ''}`);
 export const h = (t: number) => { const d = new Date(t); return `${d.getHours()}\u00A0h\u00A0${String(d.getMinutes()).padStart(2, '0')}`; };
 /** Heures supplémentaires : « +13 min », « +1h05 ». */
 export const plus = (m: number) => (m < 1 ? '0\u00A0min' : m < 60 ? `+${m}\u00A0min` : `+${duree(m)}`);

@@ -95,7 +95,35 @@ export function etat(d: Donnees, t: number): Etat {
   const j = courante(d, t);
   if (!j) return 'arret';
   if (j.fin) return 'fini';
-  return j.pauses.some((p) => !p.fin) ? 'pause' : 'marche';
+  return enPause(j, d.reglages, t) ? 'pause' : 'marche';
+}
+
+/** La pause du midi prévue, si rien ne dit que la personne l'a prise autrement ou refusée. */
+export function repasPrevu(j: Journee, r: Reglages): [number, number] | undefined {
+  const h = horaire(r, j.jour);
+  if (!h?.pause || j.sansPause) return undefined;
+  const [a, b] = fenetrePause(j.jour, h);
+  // Arrivé pendant le repas : la personne vient de dire qu'elle travaille.
+  if (j.debut.heure >= a) return undefined;
+  const reglee = j.pauses.some((p) => !p.payee && (
+    (p.debut <= b && (p.fin ?? Infinity) >= a)
+    // Repas pris en avance : au moins la moitié de la durée, dans les deux heures d'avant.
+    || (p.debut < a && p.debut >= a - 120 * MIN && (p.fin ?? Infinity) - p.debut >= (h.pause / 2) * MIN)));
+  return reglee ? undefined : [a, b];
+}
+/** La pause en cours : notée par la personne, ou celle du midi qui se lance toute seule. */
+export function enPause(j: Journee, r: Reglages, t: number): { debut: number; reprise?: number } | undefined {
+  if (j.fin) return undefined;
+  const p = j.pauses.find((x) => !x.fin);
+  if (p) return { debut: p.debut };
+  const m = repasPrevu(j, r);
+  return m && t >= m[0] && t < m[1] ? { debut: m[0], reprise: m[1] } : undefined;
+}
+/** Le repas passé devient une pause notée, pour qu'une nouvelle action ne l'efface pas. */
+function figer(j: Journee, r: Reglages, t: number): Pause[] {
+  const m = repasPrevu(j, r);
+  if (!m || t < m[0]) return j.pauses;
+  return [...j.pauses, { debut: m[0], fin: Math.min(m[1], t), payee: false }].sort((p, q) => p.debut - q.debut);
 }
 
 // --- Actions : chacune rend de nouvelles données, ou les mêmes si elle n'a pas de sens ---
@@ -113,7 +141,8 @@ export function start(d: Donnees, t: number, source: Source = 'main', heure = t)
     if (source === 'auto') return d;
     const j = courante(d, t)!;
     const { fin, ...reste } = j;
-    const pauses = t - fin!.heure <= ERREUR ? j.pauses : [...j.pauses, { debut: fin!.heure, fin: t, payee: false }];
+    const pauses = t - fin!.heure <= ERREUR ? j.pauses
+      : [...figer(j, d.reglages, fin!.heure), { debut: fin!.heure, fin: t, payee: false }];
     return poser(d, { ...reste, pauses });
   }
   const jour = cleJour(heure);
@@ -126,13 +155,22 @@ export function start(d: Donnees, t: number, source: Source = 'main', heure = t)
 export function pause(d: Donnees, t: number, payee = false): Donnees {
   if (etat(d, t) !== 'marche') return d;
   const j = courante(d, t)!;
-  return poser(d, { ...j, pauses: [...j.pauses, { debut: t, payee }] });
+  return poser(d, { ...j, pauses: [...figer(j, d.reglages, t), { debut: t, payee }] });
 }
 
 export function reprendre(d: Donnees, t: number): Donnees {
   if (etat(d, t) !== 'pause') return d;
   const j = courante(d, t)!;
-  return poser(d, { ...j, pauses: j.pauses.map((p) => (p.fin ? p : { ...p, fin: t })) });
+  // Pendant la pause du midi automatique, elle s'arrête ici et ne revient pas.
+  const pauses = j.pauses.some((p) => !p.fin) ? j.pauses : figer(j, d.reglages, t);
+  return poser(d, { ...j, pauses: pauses.map((p) => (p.fin ? p : { ...p, fin: t })) });
+}
+
+/** Garde la pause du midi ouverte après l'heure prévue, jusqu'à « Reprendre ». */
+export function prolonger(d: Donnees, t: number): Donnees {
+  const j = courante(d, t), p = j && enPause(j, d.reglages, t);
+  if (!j || !p?.reprise) return d;
+  return poser(d, { ...j, pauses: [...j.pauses, { debut: p.debut, payee: false }] });
 }
 
 export function stop(d: Donnees, t: number, source: Source = 'main', heure = t): Donnees {
@@ -194,17 +232,13 @@ export const fenetrePause = (jour: string, h: Horaire): [number, number] =>
   [instant(jour, apres(h.debut, h.pauseA)), instant(jour, apres(h.debut, h.pauseA) + h.pause)];
 
 export type Compte = { travail: number; pauses: number; deduite: number };
-/** La pause prévue est déduite si la journée la traverse et qu'aucune pause n'a été notée. */
+/** La pause du midi est déduite à son heure, sauf si la personne en a décidé autrement. */
 export function compter(j: Journee, r: Reglages, t: number): Compte {
   const fin = j.fin?.heure ?? t;
   const notees = j.pauses.filter((p) => !p.payee);
   const pauses = Math.round(notees.reduce((s, p) => s + Math.max(0, (p.fin ?? t) - p.debut), 0) / MIN);
-  const h = horaire(r, j.jour);
-  let deduite = 0;
-  if (h?.pause && !notees.length && !j.sansPause) {
-    const [a, b] = fenetrePause(j.jour, h);
-    deduite = Math.round(Math.max(0, Math.min(b, fin) - Math.max(a, j.debut.heure)) / MIN);
-  }
+  const m = repasPrevu(j, r);
+  const deduite = m ? Math.floor(Math.max(0, Math.min(m[1], fin) - m[0]) / MIN) : 0;
   const presence = Math.floor((fin - j.debut.heure) / MIN);
   return { travail: Math.max(0, presence - pauses - deduite), pauses, deduite };
 }
@@ -223,12 +257,9 @@ export const supp = (d: Donnees, j: Journee, t: number) => Math.max(0, compter(j
 export function finEstimee(d: Donnees, j: Journee, t: number): number {
   const reste = prevu(d, j.jour) - compter(j, d.reglages, t).travail;
   let fin = t + reste * MIN;
-  const h = horaire(d.reglages, j.jour);
-  if (h?.pause && !j.sansPause && !j.pauses.some((p) => !p.payee)) {
-    const [a, b] = fenetrePause(j.jour, h);
-    if (t < a && fin > a && j.debut.heure < a) fin += b - a;
-    else if (t >= a && t < b && j.debut.heure < b) fin = b + reste * MIN;
-  }
+  const m = repasPrevu(j, d.reglages);
+  if (m && t < m[0] && fin > m[0]) fin += m[1] - m[0];
+  else if (m && t >= m[0] && t < m[1]) fin = m[1] + reste * MIN;
   return fin;
 }
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 
 import Detection from '../modules/detection-trajet';
-import { courante, Donnees, etat, lire, pause, ranger, reprendre, Source, start, stop } from './coeur';
+import { courante, Donnees, etat, lire, pause, prolonger, ranger, reprendre, Source, start, stop } from './coeur';
 import { programmer } from './rappels';
 
 export type Appli = {
@@ -15,6 +15,7 @@ export type Appli = {
   stop: (source?: Source, heure?: number) => void;
   pause: () => void;
   reprendre: () => void;
+  prolonger: () => void;
 };
 
 export async function chercherPosition() {
@@ -78,6 +79,7 @@ export function useAppli(): Appli {
     stop: (source = 'main', heure) => { changer((x, t) => stop(x, t, source, heure ?? t)); situer('fin'); },
     pause: () => changer((x, t) => pause(x, t)),
     reprendre: () => changer((x, t) => reprendre(x, t)),
+    prolonger: () => changer((x, t) => prolonger(x, t)),
   };
 }
 

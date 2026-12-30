@@ -132,3 +132,42 @@ test('férié travaillé', () => {
   const d = C.vide(); assert.equal(C.prevu(d, '2027-05-06'), 0);
   d.reglages = { ...d.reglages, feriesTravailles: ['2027-05-06'] }; assert.equal(C.prevu(d, '2027-05-06'), 450);
 });
+test('pause du midi automatique : commence et finit seule', () => {
+  const d = C.start(C.vide(), t('8:30')); const e = (x: string) => C.etat(d, t(x));
+  assert.deepEqual([e('12:29'), e('12:30'), e('13:29'), e('13:30')], ['marche', 'pause', 'pause', 'marche']);
+  assert.equal(C.pause(d, t('12:40')), d); assert.ok(C.rappels(d, t('12:40')).every((r) => r.type !== 'pause'));
+});
+test('midi : reprendre plus tôt, la pause ne revient pas', () => {
+  const d = C.reprendre(C.start(C.vide(), t('8:30')), t('12:50'));
+  assert.equal(C.etat(d, t('12:51')), 'marche'); assert.equal(C.etat(d, t('13:10')), 'marche');
+  assert.equal(compte(C.stop(d, t('17:00'))).travail, 490);
+});
+test('midi : reprendre à la seconde même', () => {
+  const d = C.reprendre(C.start(C.vide(), t('8:30')), t('12:30')); assert.equal(C.etat(d, t('12:45')), 'marche');
+  assert.equal(compte(C.stop(d, t('17:00'))).travail, 510);
+});
+test('midi : rester en pause après l’heure', () => {
+  let d = C.prolonger(C.start(C.vide(), t('8:30')), t('13:20')); assert.equal(C.etat(d, t('13:45')), 'pause');
+  d = C.stop(C.reprendre(d, t('14:00')), t('17:00')); assert.deepEqual(compte(d), { travail: 420, pauses: 90, deduite: 0 });
+});
+test('un café à 10 h ou à 16 h n’efface pas la pause du midi', () => {
+  let d = C.start(C.vide(), t('8:30'));
+  d = C.reprendre(C.pause(d, t('10:00')), t('10:15')); d = C.reprendre(C.pause(d, t('13:30')), t('13:40')); d = C.reprendre(C.pause(d, t('16:00')), t('16:10'));
+  assert.equal(compte(C.stop(d, t('17:00'))).travail, 510 - 60 - 35);
+});
+test('repas noté à la main, avant ou à cheval : pas de deuxième pause', () => {
+  for (const [a, b] of [['12:10', '13:00'], ['11:30', '12:20'], ['12:20', '13:15']]) {
+    const d = C.reprendre(C.pause(C.start(C.vide(), t('8:30')), t(a)), t(b)); assert.equal(C.etat(d, t('13:20')), 'marche');
+    assert.equal(compte(C.stop(d, t('17:00'))).deduite, 0);
+  }
+});
+test('arrivé pendant le repas : on travaille', () => {
+  assert.equal(C.etat(C.start(C.vide(), t('12:45')), t('12:46')), 'marche');
+});
+test('stop pendant le repas : la pause ne compte pas', () => {
+  assert.equal(compte(C.stop(C.start(C.vide(), t('8:30')), t('13:00'))).travail, 240);
+});
+test('reprise dans la journée : le midi déjà passé reste déduit', () => {
+  let d = C.stop(C.start(C.vide(), t('8:30')), t('14:30')); d = C.stop(C.start(d, t('15:00')), t('17:00'));
+  assert.equal(compte(d).travail, 510 - 60 - 30);
+});

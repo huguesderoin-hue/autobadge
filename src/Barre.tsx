@@ -1,6 +1,6 @@
 import { View } from 'react-native';
 
-import { Donnees, horaire, instant, Journee, fenetrePause, MIN, travaille } from './coeur';
+import { Donnees, horaire, instant, Journee, MIN, repasPrevu, travaille } from './coeur';
 import { BLANC, GRIS, Icone, JAUNE, NOIR } from './theme';
 
 /** Axe de la semaine : 7 h à 19 h, élargi si une journée ou un horaire en sort. */
@@ -34,11 +34,9 @@ export default function Barre({ d, jour, j, t, bornes, haut = 16, clair }:
   if (j) {
     const fin = j.fin?.heure ?? t;
     const trous: [number, number][] = j.pauses.map((p) => [p.debut, p.fin ?? t]);
-    const h = horaire(d.reglages, jour);
-    if (!j.pauses.some((p) => !p.payee) && !j.sansPause && h?.pause) {
-      const f = fenetrePause(jour, h);
-      if (f[0] < fin && f[1] > j.debut.heure) { trous.push([Math.max(f[0], j.debut.heure), Math.min(f[1], fin)]); if (f[1] <= fin) repas = f; }
-    } else repas = trous.filter((p) => p[1] - p[0] >= 25 * MIN).sort((p, q) => q[1] - q[0] - p[1] + p[0])[0];
+    const f = repasPrevu(j, d.reglages);
+    if (f && f[0] < fin) { trous.push([f[0], Math.min(f[1], fin)]); if (f[1] <= fin) repas = f; }
+    else repas = trous.filter((p) => p[1] - p[0] >= 25 * MIN).sort((p, q) => q[1] - q[0] - p[1] + p[0])[0];
     let de = j.debut.heure;
     for (const [p, q] of trous.sort((m, n) => m[0] - n[0])) { if (p > de) morceaux.push([de, p]); de = Math.max(de, q); }
     if (fin > de) morceaux.push([de, fin]);
