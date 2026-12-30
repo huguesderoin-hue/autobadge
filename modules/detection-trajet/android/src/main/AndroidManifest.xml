@@ -18,6 +18,14 @@
       </intent-filter>
     </receiver>
 
+    <receiver android:name="fr.autobadge.detection.WidgetReceiver" android:exported="false" android:label="@string/autobadge_widget_nom">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/autobadge_widget" />
+    </receiver>
+    <receiver android:name="fr.autobadge.detection.WidgetAppui" android:exported="false" />
+
     <provider
       android:name="fr.autobadge.detection.PartageProvider"
       android:authorities="${applicationId}.autobadge.partage"

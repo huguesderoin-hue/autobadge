@@ -249,3 +249,26 @@ test('automatique : lieu ajouté pendant une sortie, rien ne s’arrête', () =>
   const d = C.zone(C.zone(auto(), 'Atelier', true, t('8:30')).d, 'Atelier', false, t('15:50')).d;
   assert.equal(C.zone(d, 'Dépôt', false, t('16:10')).d, d);
 });
+
+// Le widget (Kotlin) avance seul : cette copie de sa règle doit toujours donner le même temps que l'app.
+type Inst = ReturnType<typeof C.instantane>;
+const avancer = (e: Inst, x: number): Inst => {
+  const m = e.midi; if (e.etat !== 'marche' || !m || x < m[0]) return e; const matin = e.base + m[0] - e.depuis;
+  return x < m[1] ? { ...e, etat: 'pause', base: matin, pauseDepuis: m[0], reprise: m[1] } : { ...e, base: matin, depuis: m[1], midi: null };
+};
+const affiche = (e0: Inst, x: number) => { const e = avancer(e0, x); return [e.etat, Math.floor((e.base + (e.etat === 'marche' ? x - e.depuis : 0)) / C.MIN)]; };
+test('widget : même temps que l’app, à toute heure', () => {
+  const suites = [C.start(C.vide(), t('8:30')), C.reprendre(C.pause(C.start(C.vide(), t('8:30')), t('10:00')), t('10:12')), C.pause(C.start(C.vide(), t('8:30')), t('10:00')), C.reprendre(C.start(C.vide(), t('8:30')), t('12:50')), journee('8:30', '17:00')];
+  for (const d of suites) for (let a = 8 * 60 + 30; a < 1140; a += 7) for (const b of [0, 13, 95, 260]) {
+    if (d.journees[J].pauses.some((p) => Math.max(p.debut, p.fin ?? 0) > C.instant(J, a))) continue; // l'app ne connaît pas encore cette pause
+    const i = C.instantane(d, C.instant(J, a)), x = C.instant(J, a + b);
+    if (d.journees[J].fin && a < 1020) continue;
+    assert.deepEqual(affiche(i, x), [C.etat(d, x), C.compter(d.journees[J], d.reglages, x).travail], `${a}+${b}`);
+  }
+});
+test('widget : les appuis sont rejoués, position comprise', () => {
+  const l = [{ a: 'start', t: t('8:42') }, { sens: 'debut', t: t('8:42'), p: { lat: 1, lon: 2, precision: 8, heure: 0 } }, { a: 'pause', t: t('10:00') }, { a: 'reprendre', t: t('10:10') }, { a: 'stop', t: t('17:00') }, { sens: 'fin', t: t('17:00'), p: null }].map((o) => JSON.stringify(o));
+  const d = C.absorber(C.vide(), [...l, '{"a":"sto']); const j = d.journees[J];
+  assert.equal(j.debut.source, 'widget'); assert.equal(j.debut.position!.lat, 1); assert.equal(j.fin!.position, null); assert.equal(compte(d).travail, 498 - 60 - 10);
+  assert.equal(C.absorber(d, l).journees[J].fin!.heure, t('17:00')); // relu deux fois : sans effet
+});

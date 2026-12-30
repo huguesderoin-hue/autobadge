@@ -10,7 +10,7 @@ Suivi personnel des heures de travail, iPhone et Android. Tout reste sur le tél
 - `src/Badge.tsx`, `Semaine.tsx`, `Export.tsx`, `EcranReglages.tsx` : les écrans, repris de l'appli perso `badgeuse-v2`.
 - `src/releve.ts` : relevés Excel et PDF.
 - `src/EcranTest.tsx`, `src/moteur.ts` : test de la détection (Réglages > Tester la détection).
-- `modules/detection-trajet` : code natif Swift et Kotlin.
+- `modules/detection-trajet` : code natif Swift et Kotlin. `Widget.kt` : widget Android ; ses appuis sont rejoués par `absorber` dans `coeur.ts`.
 
 Règles : l'heure d'origine d'une correction est toujours gardée ; une position absente est dite absente ; un fichier illisible n'est jamais écrasé.
 
@@ -26,4 +26,4 @@ Ne jamais mettre dans ce dépôt un mot de passe, un jeton Expo ou un certificat
 
 ## Reste à faire
 
-Vérifier l'automatique sur de vrais téléphones, widgets, accueil, sauvegarde, abonnement.
+Vérifier l'automatique sur de vrais téléphones, widget iPhone, accueil, sauvegarde, abonnement.

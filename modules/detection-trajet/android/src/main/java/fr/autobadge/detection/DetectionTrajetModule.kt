@@ -98,6 +98,12 @@ class DetectionTrajetModule : Module() {
       }
     }
 
+    AsyncFunction("ecrireWidget") { json: String -> Widget.ecrire(contexte, json) }
+
+    AsyncFunction("lireActions") { Widget.lireActions(contexte) }
+
+    AsyncFunction("retirerActions") { n: Int -> Widget.retirerActions(contexte, n) }
+
     AsyncFunction("temoin") { sens: String ->
       Journal.noter(contexte, if (sens == "arrivee") "temoin_arrivee" else "temoin_depart")
     }

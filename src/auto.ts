@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import Detection from '../modules/detection-trajet';
 import { compter, courante, Effet, Lieu, rangerSortie, ranger, zone } from './coeur';
 import { annoncer, demanderStart, retirer } from './rappels';
-import { changer, charger, ecrit, lu } from './stock';
+import { absorber, changer, charger, ecrit, lu } from './stock';
 
 const TACHE = 'autobadge-zones', PREFIXE = 'lieu:';
 export const RAYON = 150;
@@ -16,6 +16,7 @@ type Zone = { eventType: Location.GeofencingEventType; region: Location.Location
 
 export async function traiter(nom: string, dedans: boolean) {
   await charger();
+  await absorber();
   let effet: Effet | undefined;
   const d = changer((x, t) => { const r = zone(x, nom, dedans, t); effet = r.effet; return r.d; });
   if (effet === 'deja') await demanderStart(d!.demande!, nom);

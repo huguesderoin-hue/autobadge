@@ -1,13 +1,14 @@
 // Les heures en mémoire et sur le disque. Un seul exemplaire, partagé par les écrans
 // et par l'automatique quand le téléphone réveille l'app sans l'afficher.
 import Detection from '../modules/detection-trajet';
-import { Donnees, lire } from './coeur';
+import { absorber as rejouer, Donnees, instantane, lire } from './coeur';
 import { programmer } from './rappels';
 
 let actuel: Donnees | undefined;
 let illisible: string | undefined;
 let chargement: Promise<void> | undefined;
 let file: Promise<unknown> = Promise.resolve();
+let ecritureOk = true;
 const abonnes = new Set<() => void>();
 
 export const lu = () => ({ d: actuel, illisible });
@@ -18,8 +19,23 @@ export function charger(): Promise<void> {
     actuel = lire(texte);
     // Un fichier illisible n'est jamais écrasé.
     if (!actuel) illisible = texte;
-    else programmer(actuel, Date.now());
-  }).catch((e) => { illisible = String(e); }).then(() => abonnes.forEach((f) => f())));
+    else { programmer(actuel, Date.now()); montrer(actuel); }
+  }).catch((e) => { illisible = String(e); }).then(absorber).then(() => abonnes.forEach((f) => f())));
+}
+
+const montrer = (d: Donnees) => { Detection.ecrireWidget(JSON.stringify(instantane(d, Date.now()))).catch(() => {}); };
+
+let absorption: Promise<void> = Promise.resolve();
+/** Reprend les appuis faits sur le widget. Ils ne sont effacés qu'une fois les heures écrites. */
+export function absorber(): Promise<void> {
+  return (absorption = absorption.then(async () => {
+    if (!actuel) return;
+    const lignes = (await Detection.lireActions()).split('\n').filter((l) => l.trim());
+    if (!lignes.length) return;
+    changer((d) => rejouer(d, lignes));
+    await file;
+    if (ecritureOk) await Detection.retirerActions(lignes.length);
+  }).catch(() => {}));
 }
 
 export function changer(f: (d: Donnees, t: number) => Donnees): Donnees | undefined {
@@ -28,7 +44,8 @@ export function changer(f: (d: Donnees, t: number) => Donnees): Donnees | undefi
   if (apres === avant) return avant;
   actuel = apres;
   // Les écritures se suivent dans l'ordre : la dernière gagne toujours.
-  file = file.then(() => Detection.ecrireDonnees(JSON.stringify(apres))).catch(() => {});
+  file = file.then(() => Detection.ecrireDonnees(JSON.stringify(apres))).then(() => { ecritureOk = true; }, () => { ecritureOk = false; });
+  montrer(apres);
   programmer(apres, t);
   abonnes.forEach((g) => g());
   return apres;

@@ -4,7 +4,7 @@ import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import Detection from '../modules/detection-trajet';
 import { surveiller } from './auto';
 import { courante, Donnees, etat, partirA, pause, prolonger, ranger, reprendre, Source, start, stop } from './coeur';
-import { abonner, changer, charger, lu } from './stock';
+import { abonner, absorber, changer, charger, lu } from './stock';
 
 export type Appli = {
   d?: Donnees;
@@ -46,8 +46,9 @@ export function useAppli(): Appli {
     const fin = abonner(() => { setMaintenant(Date.now()); redessiner((n) => n + 1); });
     charger().then(() => { surveiller(); });
     const tic = setInterval(() => setMaintenant(Date.now()), 5000);
-    const a = AppState.addEventListener('change', (s) => { if (s === 'active') setMaintenant(Date.now()); });
-    return () => { fin(); clearInterval(tic); a.remove(); };
+    const a = AppState.addEventListener('change', (s) => { if (s === 'active') { setMaintenant(Date.now()); absorber(); } });
+    const e = Detection.addListener('onEvenement', () => { absorber(); });
+    return () => { fin(); clearInterval(tic); a.remove(); e.remove(); };
   }, []);
   return {
     ...lu(), maintenant, changer,

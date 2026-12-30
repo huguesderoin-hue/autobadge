@@ -56,6 +56,7 @@ class ReveilReceiver : BroadcastReceiver() {
 
 class DemarrageReceiver : BroadcastReceiver() {
   override fun onReceive(contexte: Context, intention: Intent) {
+    Widget.dessiner(contexte)
     if (!Detecteur.active(contexte)) return
     Journal.noter(contexte, "lancement", detail = "téléphone redémarré ou app mise à jour")
     Detecteur.ecouter(contexte)

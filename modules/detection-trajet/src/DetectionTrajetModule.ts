@@ -17,6 +17,11 @@ declare class DetectionTrajetModule extends NativeModule<EvenementsModule> {
   /** Les heures, dans un fichier écrit d'un seul coup. */
   lireDonnees(): Promise<string>;
   ecrireDonnees(json: string): Promise<void>;
+  /** Ce que le widget affiche, voir `instantane` dans coeur.ts. */
+  ecrireWidget(json: string): Promise<void>;
+  /** Appuis faits sur le widget, une ligne JSON chacun. */
+  lireActions(): Promise<string>;
+  retirerActions(n: number): Promise<void>;
   temoin(sens: 'arrivee' | 'depart'): Promise<void>;
   /** Journal brut : une ligne JSON par événement. */
   lireJournal(): Promise<string>;

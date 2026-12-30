@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="autobadge_widget_nom">Autobadge</string>
+  <string name="autobadge_widget_texte">Start, Pause et Stop sans ouvrir l’appli</string>
+</resources>

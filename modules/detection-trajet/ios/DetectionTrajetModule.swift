@@ -74,6 +74,13 @@ public class DetectionTrajetModule: Module {
       )
     }
 
+    // Widget iPhone : à venir. Ces fonctions existent pour que l'app soit la même des deux côtés.
+    AsyncFunction("ecrireWidget") { (_: String) in }
+
+    AsyncFunction("lireActions") { () -> String in "" }
+
+    AsyncFunction("retirerActions") { (_: Int) in }
+
     AsyncFunction("temoin") { (sens: String) in
       Detecteur.partage.noter(sens == "arrivee" ? "temoin_arrivee" : "temoin_depart")
     }.runOnQueue(.main)

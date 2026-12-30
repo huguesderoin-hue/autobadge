@@ -312,6 +312,46 @@ export function rangerSortie(d: Donnees, jour: string, heure: number, position: 
   return j?.sortie?.heure === heure ? poser(d, { ...j, sortie: { heure, position } }) : d;
 }
 
+// --- Widget ---
+
+/** Ce que le widget doit savoir pour avancer seul. Les heures sont en ms. */
+export function instantane(d: Donnees, t: number) {
+  const j = courante(d, t), r = d.reglages, jour = j?.jour ?? cleJour(t), hr = travaille(d, jour) ? horaire(r, jour) : undefined;
+  const commun = { finJour: instant(jourPlus(cleJour(t), 1), 0), prevu: hr ? h(hr.debut) : '', finPrevue: hr ? h(hr.fin) : '', lieu: j?.debut.lieu ?? '' };
+  const vide = { etat: 'arret' as Etat, base: 0, depuis: 0, debut: 0, pauseDepuis: 0, midi: null as [number, number] | null, reprise: 0 };
+  if (!j) return { ...vide, ...commun };
+  const fin = j.fin?.heure ?? t, p = j.fin ? undefined : j.pauses.find((x) => !x.fin), midi = repasPrevu(j, r);
+  // Avant ou pendant le repas, le widget déduit la pause lui-même ; après, elle est déjà déduite ici.
+  const devant = !j.fin && !p && midi && t < midi[1] ? midi : null;
+  const jusque = devant ? Math.min(t, devant[0]) : fin;
+  const notees = j.pauses.filter((x) => !x.payee).reduce((s, x) => s + Math.max(0, Math.min(x.fin ?? t, jusque) - x.debut), 0);
+  const repas = midi && !devant ? Math.max(0, Math.min(midi[1], fin) - midi[0]) : 0;
+  return {
+    ...commun, ...vide, etat: (j.fin ? 'fini' : p ? 'pause' : 'marche') as Etat, base: Math.max(0, jusque - j.debut.heure - notees - repas),
+    depuis: jusque, debut: j.debut.heure, pauseDepuis: p?.debut ?? 0, midi: p && midi && t < midi[0] ? midi : devant,
+  };
+}
+
+/** Rejoue les appuis faits sur le widget pendant que l'app dormait. */
+export function absorber(d: Donnees, lignes: string[]): Donnees {
+  let x = d;
+  for (const l of lignes) {
+    try {
+      const o = JSON.parse(l);
+      if (typeof o.t !== 'number') continue;
+      if (o.a === 'start') x = start(x, o.t, 'widget');
+      else if (o.a === 'pause') x = pause(x, o.t);
+      else if (o.a === 'reprendre') x = reprendre(x, o.t);
+      else if (o.a === 'stop') x = stop(x, o.t, 'widget');
+      else if (o.sens === 'debut' || o.sens === 'fin') {
+        const j = Object.values(x.journees).find((y) => y[o.sens as 'debut' | 'fin']?.heure === o.t);
+        if (j) x = ranger(x, j.jour, o.sens, o.p ?? null);
+      }
+    } catch { /* ligne coupée : on l'ignore */ }
+  }
+  return x;
+}
+
 export function absent(d: Donnees, jour: string, type: Absence | undefined): Donnees {
   const { [jour]: _, ...absences } = d.absences;
   return { ...d, absences: type ? { ...absences, [jour]: type } : absences };
