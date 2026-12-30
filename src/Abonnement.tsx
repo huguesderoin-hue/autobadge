@@ -48,7 +48,7 @@ export default function Abonnement({ a, fermer, reussi }: { a: Appli; fermer: ()
       <View style={{ flex: 1 }} />
       <Bouton texte={o.bouton} fond={BLANC} encre={NOIR} taille={19}
         action={() => { a.changer((d) => ({ ...d, testGratuit: undefined })); reussi(); }} />
-      <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>14 jours offerts, puis {o.prix} par {o.cle}. Renouvelé automatiquement, annulable à tout moment.</T>
+      <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>7 jours offerts, puis {o.prix} par {o.cle}. Renouvelé automatiquement, annulable à tout moment.</T>
       <T gras style={{ color: JAUNE, fontSize: 15, lineHeight: 21, textAlign: 'center' }}>Version de test : aucun paiement ne part.</T>
       <View style={{ alignItems: 'center' }}><Lien texte="Rester en version gratuite" action={fermer} /></View>
     </ScrollView>
