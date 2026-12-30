@@ -12,6 +12,11 @@ declare class DetectionTrajetModule extends NativeModule<EvenementsModule> {
   desactiver(): Promise<void>;
   /** Enregistre la position actuelle, sur le téléphone uniquement. */
   enregistrerLieu(nom: 'travail' | 'maison'): Promise<boolean>;
+  /** Vraie position au moment de l'appel, ou null si refusée ou introuvable. */
+  position(): Promise<{ lat: number; lon: number; precision: number; heure: number } | null>;
+  /** Les heures, dans un fichier écrit d'un seul coup. */
+  lireDonnees(): Promise<string>;
+  ecrireDonnees(json: string): Promise<void>;
   temoin(sens: 'arrivee' | 'depart'): Promise<void>;
   /** Journal brut : une ligne JSON par événement. */
   lireJournal(): Promise<string>;

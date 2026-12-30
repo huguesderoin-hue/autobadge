@@ -2,6 +2,12 @@ import ExpoModulesCore
 import UIKit
 
 public class DetectionTrajetModule: Module {
+  private static func fichierDonnees() throws -> URL {
+    try FileManager.default
+      .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      .appendingPathComponent("heures.json")
+  }
+
   public func definition() -> ModuleDefinition {
     Name("DetectionTrajet")
 
@@ -40,6 +46,33 @@ public class DetectionTrajetModule: Module {
     AsyncFunction("enregistrerLieu") { (nom: String, promise: Promise) in
       Detecteur.partage.enregistrerLieu(nom) { promise.resolve($0) }
     }.runOnQueue(.main)
+
+    AsyncFunction("position") { (promise: Promise) in
+      Detecteur.partage.positionActuelle { p in
+        guard let p = p else { return promise.resolve(nil) }
+        let valeur: [String: Any] = [
+          "lat": p.coordinate.latitude,
+          "lon": p.coordinate.longitude,
+          "precision": Int(p.horizontalAccuracy.rounded()),
+          "heure": Int(p.timestamp.timeIntervalSince1970 * 1000)
+        ]
+        promise.resolve(valeur)
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("lireDonnees") { () -> String in
+      let adresse = try Self.fichierDonnees()
+      guard FileManager.default.fileExists(atPath: adresse.path) else { return "" }
+      return try String(contentsOf: adresse, encoding: .utf8)
+    }
+
+    AsyncFunction("ecrireDonnees") { (json: String) in
+      // Écriture atomique : jamais de fichier à moitié écrit si l'app est coupée.
+      try Data(json.utf8).write(
+        to: try Self.fichierDonnees(),
+        options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+      )
+    }
 
     AsyncFunction("temoin") { (sens: String) in
       Detecteur.partage.noter(sens == "arrivee" ? "temoin_arrivee" : "temoin_depart")

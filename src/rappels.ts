@@ -1,0 +1,54 @@
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+
+import { Donnees, rappels } from './coeur';
+
+const h = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
+let file = Promise.resolve();
+
+/** Reprogramme tout d'après l'état actuel : un rappel devenu inutile disparaît. */
+export function programmer(d: Donnees, t: number) {
+  if (Platform.OS === 'web') return;
+  file = file.then(async () => {
+    const r = d.reglages;
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('rappels', {
+        name: 'Rappels d’oubli', importance: Notifications.AndroidImportance.DEFAULT,
+      });
+    }
+    await Notifications.setNotificationCategoryAsync('start', [
+      { identifier: 'start-prevu', buttonTitle: `Oui, depuis ${h(r.debut)}` },
+      { identifier: 'off', buttonTitle: 'Jour off' },
+      { identifier: 'plus-tard', buttonTitle: 'Pas encore', options: { opensAppToForeground: false } },
+    ]);
+    await Notifications.setNotificationCategoryAsync('stop', [
+      { identifier: 'stop', buttonTitle: 'Arrêter maintenant' },
+      { identifier: 'stop-prevu', buttonTitle: `Fini à ${h(r.fin)}` },
+    ]);
+    await Notifications.setNotificationCategoryAsync('pause', [{ identifier: 'reprendre', buttonTitle: 'Reprendre' }]);
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    for (const x of rappels(d, t)) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: x.id,
+        content: { title: x.titre, body: x.texte, categoryIdentifier: x.type, data: { id: x.id } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: x.heure, channelId: 'rappels' },
+      });
+    }
+  }).catch(() => {});
+}
+
+export type Reponse = { action: string; id: string };
+export function ecouter(f: (r: Reponse) => void) {
+  if (Platform.OS === 'web') return () => {};
+  const traiter = (r: Notifications.NotificationResponse) => {
+    f({ action: r.actionIdentifier, id: r.notification.request.identifier });
+    Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
+    Notifications.clearLastNotificationResponse();
+  };
+  const derniere = Notifications.getLastNotificationResponse();
+  if (derniere) traiter(derniere);
+  const s = Notifications.addNotificationResponseReceivedListener(traiter);
+  return () => s.remove();
+}
+export const demander = () => Notifications.requestPermissionsAsync();
+export const permises = async () => Platform.OS === 'web' || (await Notifications.getPermissionsAsync()).granted;

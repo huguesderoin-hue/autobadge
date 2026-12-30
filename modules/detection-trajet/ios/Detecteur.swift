@@ -156,9 +156,30 @@ final class Detecteur: NSObject, CLLocationManagerDelegate {
       if self.active { self.surveillerZones() }
       fini(true)
     }
+    chercherPosition()
+  }
+
+  /// La vraie position du téléphone, maintenant. `nil` si elle est refusée ou introuvable.
+  func positionActuelle(_ fini: @escaping (CLLocation?) -> Void) {
+    attentePosition?(nil)
+    attentePosition = fini
+    chercherPosition()
+  }
+
+  private func chercherPosition() {
     let g = preparer()
-    g.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-    g.requestLocation()
+    switch g.authorizationStatus {
+    case .notDetermined:
+      // La réponse arrive dans locationManagerDidChangeAuthorization, qui relance la recherche.
+      g.requestWhenInUseAuthorization()
+    case .authorizedAlways, .authorizedWhenInUse:
+      g.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+      g.requestLocation()
+    default:
+      let attente = attentePosition
+      attentePosition = nil
+      attente?(nil)
+    }
   }
 
   private func nommer(_ position: CLLocation) -> (nom: String, distance: Int?) {
@@ -278,6 +299,7 @@ final class Detecteur: NSObject, CLLocationManagerDelegate {
   }
 
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    if attentePosition != nil && manager.authorizationStatus != .notDetermined { chercherPosition() }
     if active { ecouter() }
     surEvenement?()
   }

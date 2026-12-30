@@ -1,29 +1,26 @@
-# Autobadge, app de test
+# Autobadge
 
-But : vérifier sur de vrais téléphones que l'arrivée et le départ sont détectés, app fermée, téléphone en poche.
-Ce n'est pas l'app vendue : pas d'abonnement, pas d'export d'heures, pas de compte.
+Suivi personnel des heures de travail, iPhone et Android. Tout reste sur le téléphone : ni compte, ni serveur.
 
-- `modules/detection-trajet` : code natif. iPhone (Swift) : visites, zones, gros déplacements, historique des mouvements. Android (Kotlin) : changements d'activité et zones.
-- `src/moteur.ts` : la règle « tu arrives et tu restes ». Testée : `npm test`.
-- `App.tsx` : l'écran. Boutons « J'arrive » / « Je pars » = l'heure vraie, à comparer avec la détection.
+- `src/coeur.ts` : Start, Pause, Stop, corrections, heures en plus, rappels d'oubli. Aucune dépendance, tout est testé. L'écran, le widget et l'automatique passent par ces mêmes fonctions.
+- `src/donnees.ts` : lecture et écriture du fichier d'heures, position au Start et au Stop.
+- `src/rappels.ts` : notifications, reprogrammées à chaque changement.
+- `src/Aujourdhui.tsx`, `Historique.tsx`, `EcranReglages.tsx` : les écrans.
+- `src/EcranTest.tsx`, `src/moteur.ts` : test de la détection (Réglages > Tester la détection).
+- `modules/detection-trajet` : code natif Swift et Kotlin.
 
-Tout reste sur le téléphone. Le fichier exporté ne contient aucune position GPS.
+Règles : l'heure d'origine d'une correction est toujours gardée ; une position absente est dite absente ; un fichier illisible n'est jamais écrasé.
 
-## Fabriquer l'app (sans Mac)
+## Vérifier et fabriquer
 
     npm install
-    npx eas-cli@latest login
-    npx eas-cli@latest device:create                          # inscrire l'iPhone
-    npx eas-cli@latest build --profile test --platform ios
-    npx eas-cli@latest build --profile test --platform android
+    npm test
+    npm run typecheck
+    npx eas-cli@latest build --profile verif --platform all   # Android installable, iPhone : compilation seule
+    npx eas-cli@latest build --profile test --platform ios    # iPhone, compte Apple Developer nécessaire
 
-Vérifier que le code iPhone compile, sans compte Apple (app non installable sur un iPhone) :
-
-    npx eas-cli@latest build --profile verif --platform ios
-
-iPhone : compte Apple Developer payant nécessaire. Android : rien d'autre que le compte Expo.
 Ne jamais mettre dans ce dépôt un mot de passe, un jeton Expo ou un certificat Apple.
 
-## État
+## Reste à faire
 
-Compilée par Expo pour iPhone (simulateur) et Android le 30/12/2026. Premier trajet réel sur Android : réveils en arrière-plan OK, fin de trajet encore à vérifier.
+Lieu et plage horaire (automatique), widgets, accueil, export avec liens carte, sauvegarde, abonnement.

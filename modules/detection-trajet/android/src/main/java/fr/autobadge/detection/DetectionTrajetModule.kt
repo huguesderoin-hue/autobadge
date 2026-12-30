@@ -3,6 +3,7 @@ package fr.autobadge.detection
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.util.AtomicFile
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import expo.modules.kotlin.Promise
@@ -10,10 +11,14 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.io.IOException
+import kotlin.math.roundToInt
 
 class DetectionTrajetModule : Module() {
   private val contexte: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  private fun fichierDonnees() = AtomicFile(File(contexte.filesDir, "heures.json"))
 
   override fun definition() = ModuleDefinition {
     Name("DetectionTrajet")
@@ -60,6 +65,37 @@ class DetectionTrajetModule : Module() {
 
     AsyncFunction("enregistrerLieu") { nom: String, promise: Promise ->
       Detecteur.enregistrerLieu(contexte, nom) { promise.resolve(it) }
+    }
+
+    AsyncFunction("position") { promise: Promise ->
+      Detecteur.positionActuelle(contexte) { p ->
+        promise.resolve(p?.let {
+          mapOf(
+            "lat" to it.latitude,
+            "lon" to it.longitude,
+            "precision" to it.accuracy.roundToInt(),
+            "heure" to it.time.toDouble()
+          )
+        })
+      }
+    }
+
+    AsyncFunction("lireDonnees") {
+      val f = fichierDonnees()
+      if (f.baseFile.exists()) String(f.readFully(), Charsets.UTF_8) else ""
+    }
+
+    AsyncFunction("ecrireDonnees") { json: String ->
+      // Écriture atomique : jamais de fichier à moitié écrit si l'app est coupée.
+      val f = fichierDonnees()
+      val flux = f.startWrite()
+      try {
+        flux.write(json.toByteArray(Charsets.UTF_8))
+        f.finishWrite(flux)
+      } catch (e: IOException) {
+        f.failWrite(flux)
+        throw e
+      }
     }
 
     AsyncFunction("temoin") { sens: String ->

@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -138,6 +139,18 @@ object Detecteur {
         }
       }
       .addOnFailureListener { fini(false) }
+  }
+
+  /** La vraie position du téléphone, maintenant. `null` si elle est refusée ou introuvable. */
+  @SuppressLint("MissingPermission")
+  fun positionActuelle(c: Context, fini: (Location?) -> Unit) {
+    if (!permis(c, Manifest.permission.ACCESS_FINE_LOCATION) && !permis(c, Manifest.permission.ACCESS_COARSE_LOCATION)) {
+      return fini(null)
+    }
+    LocationServices.getFusedLocationProviderClient(c)
+      .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+      .addOnSuccessListener { fini(it) }
+      .addOnFailureListener { fini(null) }
   }
 
   @SuppressLint("MissingPermission")

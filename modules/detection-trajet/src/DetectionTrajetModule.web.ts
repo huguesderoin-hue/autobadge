@@ -26,6 +26,8 @@ export default {
   demanderPosition: rien, demanderMouvement: rien, demanderNotifications: rien,
   activer: async () => { etat.active = true; }, desactiver: async () => { etat.active = false; },
   enregistrerLieu: async (nom: 'travail' | 'maison') => { etat[nom] = true; return true; },
+  position: async () => { await new Promise((r) => setTimeout(r, 300)); return { lat: 49.2757, lon: -0.259, precision: 12, heure: Date.now() }; },
+  lireDonnees: async () => (globalThis as any).DONNEES ?? '', ecrireDonnees: async (x: string) => { (globalThis as any).DONNEES = x; },
   temoin: rien,
   lireJournal: async () => journal.map((e) => JSON.stringify(e)).join('\n'),
   effacerJournal: rien,
