@@ -15,8 +15,7 @@
         "NSLocationWhenInUseUsageDescription": "Autobadge utilise ta position pour reconnaître ton arrivée et ton départ. Elle reste sur ton téléphone.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "Avec « Toujours », ta journée démarre toute seule, même téléphone en poche. Ta position reste sur ton téléphone.",
         "NSMotionUsageDescription": "Autobadge reconnaît la fin d'un trajet en voiture, en bus ou à vélo pour noter la bonne heure.",
-        "ITSAppUsesNonExemptEncryption": false,
-        "ExpoLocationFullAccuracy": "Avec « Toujours », ta journée démarre toute seule, même téléphone en poche. Ta position reste sur ton téléphone."
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -41,7 +40,8 @@
           "locationAlwaysAndWhenInUsePermission": "Avec « Toujours », ta journée démarre toute seule, même téléphone en poche. Ta position reste sur ton téléphone.",
           "isAndroidBackgroundLocationEnabled": true,
           "locationAlwaysPermission": "Avec « Toujours », ta journée démarre toute seule, même téléphone en poche. Ta position reste sur ton téléphone.",
-          "isAndroidForegroundServiceEnabled": false
+          "isAndroidForegroundServiceEnabled": false,
+          "locationFullAccuracyPermission": "La position exacte est nécessaire pour reconnaître ton lieu de travail."
         }
       ],
       "expo-font",
