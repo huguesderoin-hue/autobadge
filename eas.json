@@ -4,6 +4,10 @@
     "test": {
       "distribution": "internal",
       "android": { "buildType": "apk" }
+    },
+    "verif": {
+      "extends": "test",
+      "ios": { "simulator": true }
     }
   }
 }

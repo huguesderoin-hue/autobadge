@@ -17,6 +17,10 @@ Tout reste sur le téléphone. Le fichier exporté ne contient aucune position G
     npx eas-cli@latest build --profile test --platform ios
     npx eas-cli@latest build --profile test --platform android
 
+Vérifier que le code iPhone compile, sans compte Apple (app non installable sur un iPhone) :
+
+    npx eas-cli@latest build --profile verif --platform ios
+
 iPhone : compte Apple Developer payant nécessaire. Android : rien d'autre que le compte Expo.
 Ne jamais mettre dans ce dépôt un mot de passe, un jeton Expo ou un certificat Apple.
 
