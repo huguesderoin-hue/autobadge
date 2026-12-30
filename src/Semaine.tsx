@@ -3,7 +3,7 @@ import { Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react
 
 import Barre, { axe } from './Barre';
 import {
-  absent, aCompleter, Borne, cleJour, completer, compter, corriger, ferie, horaire, jourPlus, lienCarte, MIN, numJour, numSemaine, poste, prevu, semaine, supp,
+  absent, aCompleter, Borne, cleJour, completer, compter, corriger, ferie, horaire, jourPlus, lienCarte, MIN, numJour, numSemaine, poste, prevu, semaine, supp, travaille,
 } from './coeur';
 import type { Appli } from './donnees';
 import { BLANC, Bouton, CadreSupp, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JL, Lien, ligne, MC, NOIR, plus, POSTES, Rond, T } from './theme';
@@ -79,7 +79,7 @@ export default function Semaine({ a, depart }: { a: Appli; depart?: string }) {
                   <T gras style={{ color: BLANC, fontSize: 16 }}>{JL[numJour(jour)]} {Number(jour.slice(8))}{po ? <T style={{ color: CLAIR, fontSize: 15 }}>{`  ${POSTES[po]}`}</T> : null}</T>
                   <T gras style={{ color: manque ? JAUNE : BLANC, fontSize: 16 }}>{!!sup && <T gras style={{ color: JAUNE, fontSize: 16 }}>{plus(sup)}{'   '}</T>}{manque ? 'À compléter' : valeur}</T>
                 </View>
-                <View style={{ flexDirection: 'row' }}><Barre d={d} jour={jour} j={j} t={t} bornes={bornes} /></View>
+                {(j || travaille(d, jour)) && <View style={{ flexDirection: 'row' }}><Barre d={d} jour={jour} j={j} t={t} bornes={bornes} /></View>}
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}>
                 {j && carte('Arrivée', j.debut)}

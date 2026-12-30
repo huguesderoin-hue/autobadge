@@ -97,7 +97,7 @@ function EnEquipe({ r, t, mettre }: { r: Reglages; t: number; mettre: (x: Partia
     <>
       <T gras style={titre}>Ton roulement</T>
       <Choix<Modele> valeur={e.modele} action={(modele) => poser({ modele, ancre: CYCLES[modele].length === 10 ? auj : l, exceptions: {} })}
-        options={[['2x8', '2x8'], ['3x8', '3x8 matin, après-midi, nuit'], ['3x8r', '3x8 nuit, après-midi, matin'], ['5x8', '5x8 : 2 matins, 2 après-midi, 2 nuits, 4 repos']]} />
+        options={[['2x8', '2x8'], ['3x8', '3x8, matin d’abord'], ['3x8r', '3x8, nuit d’abord'], ['5x8', '5x8, 10 jours']]} />
       <T gras style={titre}>{semaine ? 'Cette semaine, tu es' : 'Aujourd’hui, tu es'}</T>
       <Choix options={places} valeur={String(rang)} action={(i) => poser({ ancre: jourPlus(semaine ? l : auj, -Number(i)), exceptions: {} })} />
       <T gras style={titre}>Tes 4 prochaines semaines</T>

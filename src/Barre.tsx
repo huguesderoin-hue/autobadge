@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 
 import { Donnees, horaire, instant, Journee, MIN, repasPrevu, travaille } from './coeur';
-import { BLANC, GRIS, Icone, JAUNE, NOIR } from './theme';
+import { BLANC, GRIS2, Icone, JAUNE, NOIR } from './theme';
 
 /** Axe de la semaine : 7 h à 19 h, élargi si une journée ou un horaire en sort. */
 export function axe(d: Donnees, jours: string[], t: number): [number, number] {
@@ -18,40 +18,37 @@ export function axe(d: Donnees, jours: string[], t: number): [number, number] {
   return [a, b];
 }
 
-export default function Barre({ d, jour, j, t, bornes, haut = 16, clair }:
-  { d: Donnees; jour: string; j?: Journee; t: number; bornes: [number, number]; haut?: number; clair?: boolean }) {
-  const zero = instant(jour, 0), [a, b] = bornes;
+/** Une seule bande : le prévu en fond, le travail en jaune, les pauses en blanc. */
+export default function Barre({ d, jour, j, t, bornes }:
+  { d: Donnees; jour: string; j?: Journee; t: number; bornes: [number, number] }) {
+  const zero = instant(jour, 0), [a, b] = bornes, HAUT = 24;
   const x = (h: number) => Math.min(100, Math.max(0, (((h - zero) / MIN - a) / (b - a)) * 100));
   const hr = travaille(d, jour) ? j?.horaire ?? horaire(d.reglages, jour) : undefined;
-  const seg = (k: string, de: number, au: number, couleur: string, fin?: boolean) => (
-    <View key={k} style={{
-      position: 'absolute', left: `${x(de)}%`, width: `${Math.max(1, x(au) - x(de))}%`, backgroundColor: couleur,
-      top: fin ? haut / 2 - 1 : 0, height: fin ? 2 : haut,
-    }} />
-  );
-  const morceaux: [number, number][] = [];
-  let repas: [number, number] | undefined;
+  const pauses: [number, number][] = [];
+  const fin = j ? j.fin?.heure ?? t : 0;
   if (j) {
-    const fin = j.fin?.heure ?? t;
-    const trous: [number, number][] = j.pauses.map((p) => [p.debut, p.fin ?? t]);
-    const f = repasPrevu(j, d.reglages);
-    if (f && f[0] < fin) { trous.push([f[0], Math.min(f[1], fin)]); if (f[1] <= fin) repas = f; }
-    else repas = trous.filter((p) => p[1] - p[0] >= 25 * MIN).sort((p, q) => q[1] - q[0] - p[1] + p[0])[0];
-    let de = j.debut.heure;
-    for (const [p, q] of trous.sort((m, n) => m[0] - n[0])) { if (p > de) morceaux.push([de, p]); de = Math.max(de, q); }
-    if (fin > de) morceaux.push([de, fin]);
+    for (const p of j.pauses) pauses.push([p.debut, Math.min(p.fin ?? t, fin)]);
+    const m = repasPrevu(j, d.reglages);
+    if (m && m[0] < fin) pauses.push([m[0], Math.min(m[1], fin)]);
   }
-  const plein = clair ? NOIR : j && !j.fin ? JAUNE : BLANC, icone = Math.round(haut * 1.1);
+  const bande = (de: number, au: number) => ({ position: 'absolute', left: `${x(de)}%`, width: `${Math.max(0.6, x(au) - x(de))}%`, height: HAUT } as const);
   return (
-    <View style={{ height: haut, flex: 1 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      {hr && seg('p', instant(jour, hr.debut), instant(jour, hr.fin > hr.debut ? hr.fin : hr.fin + 1440), clair ? '#7D6520' : '#7A8199', true)}
-      {morceaux.map(([p, q], i) => seg(`m${i}`, p, q, plein))}
-      {repas && (
-        <View style={{
-          position: 'absolute', left: `${(x(repas[0]) + x(repas[1])) / 2}%`, marginLeft: -icone / 2, top: (haut - icone) / 2,
-          width: icone, height: icone, borderRadius: icone / 2, backgroundColor: clair ? NOIR : GRIS, alignItems: 'center', justifyContent: 'center',
-        }}>
-          <Icone nom="repas" taille={icone * (clair ? 0.8 : 1)} />
+    <View style={{ height: HAUT, flex: 1 }} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      {hr && <View style={{ ...bande(instant(jour, hr.debut), instant(jour, hr.fin > hr.debut ? hr.fin : hr.fin + 1440)), borderRadius: 8, backgroundColor: GRIS2 }} />}
+      {j && (
+        <View style={{ ...bande(j.debut.heure, fin), borderRadius: 8, overflow: 'hidden', backgroundColor: JAUNE }}>
+          {pauses.map(([de, au], i) => {
+            const total = Math.max(1, fin - j.debut.heure);
+            return (
+              <View key={i} style={{
+                position: 'absolute', height: HAUT, left: `${((de - j.debut.heure) / total) * 100}%`, width: `${((au - de) / total) * 100}%`,
+                backgroundColor: BLANC, alignItems: 'center', justifyContent: 'center',
+              }}>
+                {/* Le picto n'apparaît que s'il tient dans la bande blanche. */}
+                {(au - de) / MIN / (b - a) >= 0.058 && <Icone nom="repas" taille={15} couleur={NOIR} />}
+              </View>
+            );
+          })}
         </View>
       )}
     </View>
