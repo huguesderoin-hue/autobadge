@@ -1,25 +1,28 @@
 {
   "expo": {
-    "name": "app",
-    "slug": "app",
-    "version": "1.0.0",
+    "name": "Autobadge test",
+    "slug": "autobadge-test",
+    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "fr.autobadge.test",
+      "buildNumber": "1",
+      "supportsTablet": false,
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "fr",
+        "NSLocationWhenInUseUsageDescription": "Autobadge utilise ta position pour reconnaître ton arrivée et ton départ. Elle reste sur ton téléphone.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Avec « Toujours », ta journée démarre toute seule, même téléphone en poche. Ta position reste sur ton téléphone.",
+        "NSMotionUsageDescription": "Autobadge reconnaît la fin d'un trajet en voiture, en bus ou à vélo pour noter la bonne heure.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false
-    },
-    "web": {
-      "favicon": "./assets/favicon.png"
+      "package": "fr.autobadge.test",
+      "versionCode": 1,
+      "adaptiveIcon": { "foregroundImage": "./assets/icon.png", "backgroundColor": "#FFC92E" },
+      "allowBackup": false
     }
   }
 }

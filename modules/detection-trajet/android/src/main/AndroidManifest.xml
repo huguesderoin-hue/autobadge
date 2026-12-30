@@ -1,0 +1,31 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+  <application>
+    <!-- Réveils envoyés par Google Play Services. -->
+    <receiver android:name="fr.autobadge.detection.ReveilReceiver" android:exported="false" />
+
+    <!-- Après un redémarrage ou une mise à jour, Android oublie tout : on réinscrit. -->
+    <receiver android:name="fr.autobadge.detection.DemarrageReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+
+    <provider
+      android:name="fr.autobadge.detection.PartageProvider"
+      android:authorities="${applicationId}.autobadge.partage"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/autobadge_partage" />
+    </provider>
+  </application>
+</manifest>

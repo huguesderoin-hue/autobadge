@@ -1,0 +1,97 @@
+package fr.autobadge.detection
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.FileProvider
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+
+class DetectionTrajetModule : Module() {
+  private val contexte: Context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("DetectionTrajet")
+
+    Events("onEvenement")
+
+    OnCreate {
+      Journal.surEvenement = { sendEvent("onEvenement", emptyMap<String, Any>()) }
+      appContext.reactContext?.let { if (Detecteur.active(it)) Detecteur.ecouter(it) }
+    }
+
+    OnDestroy {
+      Journal.surEvenement = null
+    }
+
+    AsyncFunction("etat") {
+      val c = contexte
+      val fine = Detecteur.permis(c, Manifest.permission.ACCESS_FINE_LOCATION)
+      val approx = Detecteur.permis(c, Manifest.permission.ACCESS_COARSE_LOCATION)
+      mapOf(
+        "active" to Detecteur.active(c),
+        "position" to when {
+          Detecteur.positionToujours(c) -> "toujours"
+          fine || approx -> "pendant"
+          else -> "a_demander"
+        },
+        "positionPrecise" to fine,
+        "mouvement" to if (Detecteur.mouvementPermis(c)) "ok" else "a_demander",
+        "notifications" to if (NotificationManagerCompat.from(c).areNotificationsEnabled()) "ok" else "a_demander",
+        "travail" to Detecteur.lieuConnu(c, "travail"),
+        "maison" to Detecteur.lieuConnu(c, "maison"),
+        "batterie" to Journal.batterie(c)
+      )
+    }
+
+    // Sur Android, les demandes sont faites côté écran avec PermissionsAndroid.
+    AsyncFunction("demanderPosition") { }
+    AsyncFunction("demanderMouvement") { }
+    AsyncFunction("demanderNotifications") { }
+
+    AsyncFunction("activer") { Detecteur.activer(contexte) }
+
+    AsyncFunction("desactiver") { Detecteur.desactiver(contexte) }
+
+    AsyncFunction("enregistrerLieu") { nom: String, promise: Promise ->
+      Detecteur.enregistrerLieu(contexte, nom) { promise.resolve(it) }
+    }
+
+    AsyncFunction("temoin") { sens: String ->
+      Journal.noter(contexte, if (sens == "arrivee") "temoin_arrivee" else "temoin_depart")
+    }
+
+    AsyncFunction("lireJournal") { Journal.lire(contexte) }
+
+    AsyncFunction("effacerJournal") { Journal.effacer(contexte) }
+
+    // Sur Android, les mouvements sont déjà dans le journal.
+    AsyncFunction("mouvements") { _: Double -> emptyList<Map<String, Any>>() }
+
+    AsyncFunction("lireReglages") {
+      Detecteur.reglages(contexte).getString("reglages", "") ?: ""
+    }
+
+    AsyncFunction("ecrireReglages") { json: String ->
+      Detecteur.reglages(contexte).edit().putString("reglages", json).apply()
+    }
+
+    AsyncFunction("partager") { nom: String, contenu: String ->
+      val c = contexte
+      val dossier = File(c.cacheDir, "exports").apply { mkdirs() }
+      val fichier = File(dossier, nom).apply { writeText(contenu) }
+      val adresse = FileProvider.getUriForFile(c, "${c.packageName}.autobadge.partage", fichier)
+      val envoi = Intent(Intent.ACTION_SEND).apply {
+        type = "text/csv"
+        putExtra(Intent.EXTRA_STREAM, adresse)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      c.startActivity(Intent.createChooser(envoi, nom).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+}
