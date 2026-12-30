@@ -19,11 +19,13 @@ test('double appui : rien ne change', () => {
   assert.equal(C.start(d, t('8:31')), d); assert.equal(C.start(d, t('8:42'), 'auto'), d);
   assert.equal(C.reprendre(d, t('9:00')), d); assert.equal(C.stop(C.vide(), t('9:00')).journees[J], undefined);
 });
-test('pause prévue déduite seulement si aucune notée et journée longue', () => {
+test('pause prévue déduite si la journée la traverse, en direct aussi', () => {
   assert.equal(compte(journee('8:30', '17:00')).travail, 450);
   assert.equal(compte(journee('8:30', '12:30')).travail, 240);
   const d = C.start(C.vide(), t('8:30'));
-  assert.equal(C.compter(d.journees[J], d.reglages, t('16:00')).travail, 450); // pas de saut en direct
+  const v = (x: string) => C.compter(d.journees[J], d.reglages, t(x)).travail;
+  assert.deepEqual([v('12:30'), v('13:00'), v('13:30'), v('16:00')], [240, 240, 240, 390]);
+  const s = journee('8:30', '17:00'); s.journees[J].sansPause = true; assert.equal(compte(s).travail, 510);
 });
 test('stop par erreur puis reprise : aucune coupure', () => {
   let d = C.stop(C.start(C.vide(), t('8:30')), t('10:00')); d = C.start(d, t('10:03'));
@@ -42,7 +44,7 @@ test('stop pendant la pause', () => {
   assert.equal(compte(d).travail, 240); assert.ok(d.journees[J].pauses[0].fin);
 });
 test('équipe de nuit : compte pour le jour du début', () => {
-  let d = C.vide(); d = { ...d, reglages: { ...d.reglages, debut: 21 * 60, fin: 5 * 60, pausePrevue: 30 } };
+  let d = C.vide(); d = { ...d, reglages: { ...d.reglages, horaires: { 2: { debut: 1260, fin: 300, pauseA: 60, pause: 30 } } } };
   d = C.start(d, t('21:00')); const demain = C.jourPlus(J, 1);
   assert.equal(C.etat(d, t('2:00', demain)), 'marche');
   assert.equal(C.rappels(d, t('2:00', demain))[0].heure, t('5:15', demain));
@@ -69,7 +71,7 @@ test('correction : l’heure d’origine reste, même après deux corrections', 
 test('heures en plus de la semaine, samedi compté en entier', () => {
   let d = journee('8:30', '17:45'); const sam = '2027-01-09';
   d = C.stop(C.start(d, t('9:00', sam)), t('11:00', sam));
-  const s = C.semaine(d, J, t('12:00', sam)); assert.equal(s.total, 495 + 120); assert.equal(s.ecart, 45 + 120);
+  const s = C.semaine(d, J, t('12:00', sam)); assert.equal(s.travail, 495 + 120); assert.equal(s.supp, 45 + 120); assert.equal(s.du, 2250); assert.equal(s.ecart, 45 + 120);
 });
 test('jours fériés', () => {
   assert.equal(C.ferie('2027-03-29'), 'Lundi de Pâques'); assert.equal(C.ferie('2027-05-06'), 'Ascension');
@@ -80,7 +82,7 @@ test('rappels : manuel, automatique, congé, férié', () => {
   let d = C.vide();
   assert.equal(C.rappels(d, t('7:00'))[0].heure, t('8:40'));
   assert.equal(C.rappels(d, t('8:41')).some((r) => r.id === `start-${J}`), false); // une seule fois
-  d = { ...d, reglages: { ...d.reglages, auto: { actif: true, arriveeJusqua: 600 } } };
+  d = { ...d, reglages: { ...d.reglages, auto: { ...d.reglages.auto, actif: true } } };
   assert.equal(C.rappels(d, t('7:00'))[0].heure, t('10:00'));
   assert.equal(C.rappels(C.start(d, t('8:30')), t('9:00'))[0].heure, t('19:00'));
   assert.ok(C.rappels(C.absent(d, J, 'conge'), t('7:00')).every((r) => r.id !== `start-${J}`));
@@ -96,17 +98,37 @@ test('à compléter', () => {
   assert.ok(!C.aCompleter(d, '2027-01-03', t('9:00')));
 });
 test('changement d’heure : 8 h réelles', () => {
-  let d = C.vide(); d = { ...d, reglages: { ...d.reglages, pausePrevue: 0 } };
+  let d = C.vide();
   d = C.stop(C.start(d, C.instant('2027-03-27', 22 * 60)), C.instant('2027-03-28', 7 * 60));
   assert.equal(C.compter(d.journees['2027-03-27'], d.reglages, 0).travail, 480);
 });
 test('lecture : fichier abîmé signalé, réglages complétés', () => {
   assert.equal(C.lire('{oups'), undefined); assert.equal(C.lire('')!.version, 1);
-  const d = C.lire('{"version":1,"journees":{},"reglages":{"debut":480}}')!;
-  assert.equal(d.reglages.debut, 480); assert.equal(d.reglages.auto.actif, false);
+  const d = C.lire('{"version":1,"journees":{},"reglages":{"lieux":[{"nom":"A","lat":1,"lon":2}]}}')!;
+  assert.equal(d.reglages.lieux.length, 1); assert.equal(d.reglages.horaires[1]!.debut, 510); assert.equal(d.reglages.auto.actif, false);
 });
 test('journée oubliée complétée : marquée, sans position', () => {
   const d = C.completer(C.vide(), J, t('20:00')); assert.equal(compte(d).travail, 450);
   assert.equal(d.journees[J].debut.source, 'rattrape'); assert.equal(d.journees[J].debut.position, null);
   assert.equal(C.completer(d, J, t('20:00')), d); assert.deepEqual(C.completer(C.vide(), J, t('12:00')).journees, {});
+});
+test('fin estimée : la pause à venir la repousse', () => {
+  const d = C.start(C.vide(), t('8:40')); const f = (x: string) => C.finEstimee(d, d.journees[J], t(x));
+  assert.deepEqual([f('9:00'), f('12:40'), f('15:00')], [t('17:10'), t('17:10'), t('17:10')]);
+});
+test('une journée courte ne retire pas d’heures supplémentaires', () => {
+  let d = journee('8:30', '18:00'); const mer = C.jourPlus(J, 1); d = C.stop(C.start(d, t('8:30', mer)), t('16:00', mer));
+  const b = C.bilan(d, C.entre(d, J, mer), 0); assert.equal(b.supp, 60); assert.equal(b.ecart, 0);
+});
+test('lieu nommé à moins de 150 m, jamais inventé', () => {
+  let d = C.start(C.vide(), t('8:30')); d.reglages = { ...d.reglages, lieux: [{ nom: 'Atelier', lat: 49.18, lon: -0.37 }] };
+  const p = (lat: number) => C.ranger(d, J, 'debut', { lat, lon: -0.37, precision: 10, heure: 0 }).journees[J].debut.lieu;
+  assert.equal(p(49.181), 'Atelier'); assert.equal(p(49.183), undefined);
+});
+test('numéro de semaine', () => {
+  assert.equal(C.numSemaine('2026-12-30'), 53); assert.equal(C.numSemaine('2027-01-04'), 1); assert.equal(C.numSemaine('2027-07-01'), 26);
+});
+test('férié travaillé', () => {
+  const d = C.vide(); assert.equal(C.prevu(d, '2027-05-06'), 0);
+  d.reglages = { ...d.reglages, feriesTravailles: ['2027-05-06'] }; assert.equal(C.prevu(d, '2027-05-06'), 450);
 });

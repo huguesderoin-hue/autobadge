@@ -7,24 +7,27 @@ export type Source = 'main' | 'widget' | 'auto' | 'rattrape';
 export type Borne = {
   heure: number;
   source: Source;
+  /** Nom du lieu enregistré à moins de 150 m de la position. */
+  lieu?: string;
   /** `null` : le téléphone n'a pas trouvé la position. Absent : pas encore cherchée. */
   position?: Position | null;
   /** Heure d'avant la première correction. Sa présence veut dire « modifiée ». */
   origine?: number;
 };
 export type Pause = { debut: number; fin?: number; payee: boolean };
-export type Journee = { jour: string; debut: Borne; fin?: Borne; pauses: Pause[] };
+export type Journee = { jour: string; debut: Borne; fin?: Borne; pauses: Pause[]; /** Pause prévue pas prise : rien n'est déduit. */ sansPause?: boolean };
 export type Absence = 'conge' | 'off';
+/** Minutes depuis minuit. Une fin avant le début = équipe de nuit. */
+export type Horaire = { debut: number; fin: number; pauseA: number; pause: number };
+export type Lieu = { nom: string; lat: number; lon: number };
 export type Reglages = {
-  /** 1 = lundi … 7 = dimanche. */
-  jours: number[];
-  /** Minutes depuis minuit. Une fin avant le début = équipe de nuit. */
-  debut: number;
-  fin: number;
-  /** Pause non payée, déduite à la fin si aucune n'a été notée. */
-  pausePrevue: number;
-  feriesTravailles: boolean;
-  auto: { actif: boolean; arriveeJusqua: number };
+  /** 1 = lundi … 7 = dimanche. Absent = non travaillé. */
+  horaires: Partial<Record<number, Horaire>>;
+  /** Jours fériés travaillés, par date. */
+  feriesTravailles: string[];
+  lieux: Lieu[];
+  /** Plage de l'automatique autour des heures prévues, en minutes. */
+  auto: { actif: boolean; avant: number; apres: number; departAvant: number };
 };
 export type Donnees = {
   version: 1;
@@ -34,9 +37,10 @@ export type Donnees = {
 };
 export type Etat = 'arret' | 'marche' | 'pause' | 'fini';
 
+const TYPE: Horaire = { debut: 510, fin: 1020, pauseA: 750, pause: 60 };
 export const REGLAGES: Reglages = {
-  jours: [1, 2, 3, 4, 5], debut: 510, fin: 1020, pausePrevue: 60, feriesTravailles: false,
-  auto: { actif: false, arriveeJusqua: 600 },
+  horaires: { 1: TYPE, 2: TYPE, 3: TYPE, 4: TYPE, 5: TYPE }, feriesTravailles: [], lieux: [],
+  auto: { actif: false, avant: 60, apres: 90, departAvant: 60 },
 };
 export const vide = (): Donnees => ({ version: 1, journees: {}, absences: {}, reglages: REGLAGES });
 
@@ -145,8 +149,15 @@ export function ranger(d: Donnees, jour: string, sens: 'debut' | 'fin', position
   const j = d.journees[jour];
   const b = j?.[sens];
   if (!j || !b || b.position) return d;
-  return poser(d, { ...j, [sens]: { ...b, position } });
+  const lieu = position ? nommer(d.reglages.lieux, position) : undefined;
+  return poser(d, { ...j, [sens]: { ...b, position, ...(lieu && { lieu }) } });
 }
+export function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const k = Math.PI / 180, x = (b.lon - a.lon) * k * Math.cos(((a.lat + b.lat) / 2) * k), y = (b.lat - a.lat) * k;
+  return Math.hypot(x, y) * 6371000;
+}
+const nommer = (l: Lieu[], p: Position) =>
+  l.map((x) => ({ nom: x.nom, m: metres(x, p) })).filter((x) => x.m <= 150).sort((a, b) => a.m - b.m)[0]?.nom;
 
 /** Corrige une heure et garde celle d'origine. Refuse un résultat impossible. */
 export function corriger(d: Donnees, jour: string, sens: 'debut' | 'fin', heure: number, t: number): Donnees {
@@ -162,7 +173,8 @@ export function corriger(d: Donnees, jour: string, sens: 'debut' | 'fin', heure:
 
 /** Remplit après coup une journée oubliée. Aucune position : on ne l'invente pas. */
 export function completer(d: Donnees, jour: string, t: number): Donnees {
-  const r = d.reglages, debut = instant(jour, r.debut), fin = instant(jour, r.fin > r.debut ? r.fin : r.fin + 1440);
+  const hr = d.reglages.horaires[numJour(jour)] ?? TYPE;
+  const debut = instant(jour, hr.debut), fin = instant(jour, apres(hr.debut, hr.fin));
   if (d.journees[jour] || fin > t) return d;
   const borne = (heure: number): Borne => ({ heure, source: 'rattrape', position: null });
   return poser(absent(d, jour, undefined), { jour, debut: borne(debut), fin: borne(fin), pauses: [] });
@@ -175,38 +187,73 @@ export function absent(d: Donnees, jour: string, type: Absence | undefined): Don
 
 // --- Calculs, en minutes entières ---
 
-export type Compte = { travail: number; pauses: number; deduite: number };
-/** Au-delà de 6 h sans pause notée, la pause prévue est déduite, au Stop seulement. */
-const SEUIL = 360;
+const apres = (debut: number, x: number) => (x > debut ? x : x + 1440);
+export const horaire = (r: Reglages, jour: string): Horaire | undefined => r.horaires[numJour(jour)];
+export const dureeDue = (h: Horaire) => apres(h.debut, h.fin) - h.debut - h.pause;
+export const fenetrePause = (jour: string, h: Horaire): [number, number] =>
+  [instant(jour, apres(h.debut, h.pauseA)), instant(jour, apres(h.debut, h.pauseA) + h.pause)];
 
+export type Compte = { travail: number; pauses: number; deduite: number };
+/** La pause prévue est déduite si la journée la traverse et qu'aucune pause n'a été notée. */
 export function compter(j: Journee, r: Reglages, t: number): Compte {
   const fin = j.fin?.heure ?? t;
-  const pauses = j.pauses.filter((p) => !p.payee).reduce((s, p) => s + Math.max(0, (p.fin ?? t) - p.debut), 0);
-  const presence = Math.max(0, Math.floor((fin - j.debut.heure) / MIN));
-  const prises = Math.round(pauses / MIN);
-  const deduite = j.fin && prises === 0 && presence > SEUIL ? r.pausePrevue : 0;
-  return { travail: Math.max(0, presence - prises - deduite), pauses: prises, deduite };
+  const notees = j.pauses.filter((p) => !p.payee);
+  const pauses = Math.round(notees.reduce((s, p) => s + Math.max(0, (p.fin ?? t) - p.debut), 0) / MIN);
+  const h = horaire(r, j.jour);
+  let deduite = 0;
+  if (h?.pause && !notees.length && !j.sansPause) {
+    const [a, b] = fenetrePause(j.jour, h);
+    deduite = Math.round(Math.max(0, Math.min(b, fin) - Math.max(a, j.debut.heure)) / MIN);
+  }
+  const presence = Math.floor((fin - j.debut.heure) / MIN);
+  return { travail: Math.max(0, presence - pauses - deduite), pauses, deduite };
 }
-export const dureePrevue = (r: Reglages) => ((r.fin - r.debut + 1440) % 1440) - r.pausePrevue;
 
 export function travaille(d: Donnees, jour: string): boolean {
   const r = d.reglages;
-  return r.jours.includes(numJour(jour)) && !d.absences[jour] && (r.feriesTravailles || !ferie(jour));
+  return !!horaire(r, jour) && !d.absences[jour] && (!ferie(jour) || r.feriesTravailles.includes(jour));
 }
-/** Heures en plus (ou en moins) d'une journée finie. Un jour de repos travaillé compte en entier. */
-export function ecart(d: Donnees, j: Journee, t: number): number {
-  if (!j.fin) return 0;
-  return compter(j, d.reglages, t).travail - (travaille(d, j.jour) ? dureePrevue(d.reglages) : 0);
+export const prevu = (d: Donnees, jour: string) => (travaille(d, jour) ? dureeDue(horaire(d.reglages, jour)!) : 0);
+/** Solde d'une journée finie. Un jour de repos travaillé compte en entier. */
+export const ecart = (d: Donnees, j: Journee, t: number) => (j.fin ? compter(j, d.reglages, t).travail - prevu(d, j.jour) : 0);
+/** Heures supplémentaires du jour, en direct. Une journée courte n'en retire jamais. */
+export const supp = (d: Donnees, j: Journee, t: number) => Math.max(0, compter(j, d.reglages, t).travail - prevu(d, j.jour));
+
+/** Heure à laquelle la durée due sera faite, pause à venir comprise. */
+export function finEstimee(d: Donnees, j: Journee, t: number): number {
+  const reste = prevu(d, j.jour) - compter(j, d.reglages, t).travail;
+  let fin = t + reste * MIN;
+  const h = horaire(d.reglages, j.jour);
+  if (h?.pause && !j.sansPause && !j.pauses.some((p) => !p.payee)) {
+    const [a, b] = fenetrePause(j.jour, h);
+    if (t < a && fin > a && j.debut.heure < a) fin += b - a;
+    else if (t >= a && t < b && j.debut.heure < b) fin = b + reste * MIN;
+  }
+  return fin;
 }
+
+export type Bilan = { finis: number; travail: number; prevu: number; supp: number; ecart: number; enCours: number };
+export function bilan(d: Donnees, js: Journee[], t: number): Bilan {
+  const b: Bilan = { finis: 0, travail: 0, prevu: 0, supp: 0, ecart: 0, enCours: 0 };
+  for (const j of js) {
+    b.travail += compter(j, d.reglages, t).travail;
+    b.supp += supp(d, j, t);
+    if (!j.fin) { b.enCours++; continue; }
+    b.finis++;
+    b.prevu += prevu(d, j.jour);
+    b.ecart += ecart(d, j, t);
+  }
+  return b;
+}
+export const entre = (d: Donnees, du: string, au: string) =>
+  Object.values(d.journees).filter((j) => j.jour >= du && j.jour <= au).sort((a, b) => (a.jour < b.jour ? -1 : 1));
 export function semaine(d: Donnees, jour: string, t: number) {
-  const l = lundi(jour);
-  const jours = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlus(l, n));
-  const js = jours.map((x) => d.journees[x]).filter(Boolean);
-  return {
-    jours,
-    total: js.reduce((s, j) => s + compter(j, d.reglages, t).travail, 0),
-    ecart: js.reduce((s, j) => s + ecart(d, j, t), 0),
-  };
+  const l = lundi(jour), jours = [0, 1, 2, 3, 4, 5, 6].map((n) => jourPlus(l, n));
+  return { jours, du: jours.reduce((s, x) => s + prevu(d, x), 0), ...bilan(d, entre(d, jours[0], jours[6]), t) };
+}
+export function numSemaine(jour: string): number {
+  const jeudi = jourPlus(lundi(jour), 3), [a] = jeudi.split('-').map(Number);
+  return 1 + Math.round((instant(jeudi, 720) - instant(jourPlus(lundi(`${a}-01-04`), 3), 720)) / (7 * 1440 * MIN));
 }
 /** Un jour travaillé passé sans aucune heure : à compléter, sans insister. */
 export const aCompleter = (d: Donnees, jour: string, t: number) =>
@@ -223,8 +270,10 @@ export type Rappel = {
 };
 const h = (m: number) => `${Math.floor(m / 60)}h${p2(m % 60)}`;
 
+/** Un jour sans horaire : on ne s'inquiète qu'au bout de 10 heures. */
 export function finPrevue(j: Journee, r: Reglages): number {
-  return instant(j.jour, r.fin > r.debut ? r.fin : r.fin + 1440);
+  const x = horaire(r, j.jour);
+  return x ? instant(j.jour, apres(x.debut, x.fin)) : j.debut.heure + 600 * MIN;
 }
 export function rappels(d: Donnees, t: number, joursDevant = 7): Rappel[] {
   const r = d.reglages, auto = r.auto.actif, l: Rappel[] = [];
@@ -232,21 +281,22 @@ export function rappels(d: Donnees, t: number, joursDevant = 7): Rappel[] {
   if (j && !j.fin) {
     l.push({
       id: `stop-${j.jour}`, type: 'stop', heure: finPrevue(j, r) + (auto ? 120 : 15) * MIN,
-      titre: auto ? 'Toujours au travail ?' : 'Tu as fini ?', texte: `Ta journée tourne encore. Fin prévue : ${h(r.fin)}.`,
+      titre: auto ? 'Toujours au travail ?' : 'Tu as fini ?', texte: 'Ta journée tourne encore.',
     });
     const p = j.pauses.find((x) => !x.fin);
     if (p) l.push({
-      id: `pause-${p.debut}`, type: 'pause', heure: p.debut + ((r.pausePrevue || 15) + 10) * MIN,
+      id: `pause-${p.debut}`, type: 'pause', heure: p.debut + ((horaire(r, j.jour)?.pause || 15) + 10) * MIN,
       titre: 'Toujours en pause ?', texte: 'Appuie sur Reprendre si tu as recommencé.',
     });
   }
   for (let n = 0; n < joursDevant; n++) {
     const jour = jourPlus(cleJour(t), n);
     if (!travaille(d, jour) || d.journees[jour]) continue;
+    const hr = horaire(r, jour)!;
     l.push({
       id: `start-${jour}`, type: 'start',
-      heure: auto ? instant(jour, r.auto.arriveeJusqua) : instant(jour, r.debut) + 10 * MIN,
-      titre: auto ? 'Tu travailles aujourd’hui ?' : 'Tu as commencé ?', texte: `Début prévu : ${h(r.debut)}.`,
+      heure: instant(jour, hr.debut) + (auto ? r.auto.apres : 10) * MIN,
+      titre: auto ? 'Tu travailles aujourd’hui ?' : 'Tu as commencé ?', texte: `Début prévu : ${h(hr.debut)}.`,
     });
   }
   return l.filter((x) => x.heure > t).sort((a, b) => a.heure - b.heure);

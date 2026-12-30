@@ -3,27 +3,25 @@ import { Platform } from 'react-native';
 
 import { Donnees, rappels } from './coeur';
 
-const h = (m: number) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 let file = Promise.resolve();
 
 /** Reprogramme tout d'après l'état actuel : un rappel devenu inutile disparaît. */
 export function programmer(d: Donnees, t: number) {
   if (Platform.OS === 'web') return;
   file = file.then(async () => {
-    const r = d.reglages;
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('rappels', {
         name: 'Rappels d’oubli', importance: Notifications.AndroidImportance.DEFAULT,
       });
     }
     await Notifications.setNotificationCategoryAsync('start', [
-      { identifier: 'start-prevu', buttonTitle: `Oui, depuis ${h(r.debut)}` },
+      { identifier: 'start-prevu', buttonTitle: 'Oui, depuis l’heure prévue' },
       { identifier: 'off', buttonTitle: 'Jour off' },
       { identifier: 'plus-tard', buttonTitle: 'Pas encore', options: { opensAppToForeground: false } },
     ]);
     await Notifications.setNotificationCategoryAsync('stop', [
       { identifier: 'stop', buttonTitle: 'Arrêter maintenant' },
-      { identifier: 'stop-prevu', buttonTitle: `Fini à ${h(r.fin)}` },
+      { identifier: 'stop-prevu', buttonTitle: 'Fini à l’heure prévue' },
     ]);
     await Notifications.setNotificationCategoryAsync('pause', [{ identifier: 'reprendre', buttonTitle: 'Reprendre' }]);
     await Notifications.cancelAllScheduledNotificationsAsync();

@@ -4,16 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import Aujourdhui, { COULEURS } from './src/Aujourdhui';
-import { absent, cleJour, courante, etat, finPrevue, instant } from './src/coeur';
+import Badge, { COULEURS } from './src/Badge';
+import { absent, cleJour, courante, etat, finPrevue, horaire, instant } from './src/coeur';
 import { useAppli } from './src/donnees';
 import EcranReglages from './src/EcranReglages';
 import EcranTest from './src/EcranTest';
-import Historique from './src/Historique';
+import Export from './src/Export';
 import { ecouter } from './src/rappels';
-import { BLANC, Bouton, JAUNE, NOIR, T } from './src/theme';
+import Semaine from './src/Semaine';
+import { BLANC, Bouton, Icone, JAUNE, NOIR, T } from './src/theme';
 
-const ONGLETS = ['Aujourd’hui', 'Historique', 'Réglages'] as const;
+const ONGLETS = [['badge', 'Badge'], ['semaine', 'Semaine'], ['export', 'Export'], ['reglages', 'Réglages']] as const;
 
 export default function App() {
   const [polices] = useFonts({
@@ -23,6 +24,7 @@ export default function App() {
   });
   const a = useAppli();
   const [onglet, setOnglet] = useState(0);
+  const [jour, setJour] = useState<string>();
   const [test, setTest] = useState(false);
   const ref = useRef(a);
   useEffect(() => { ref.current = a; });
@@ -32,10 +34,10 @@ export default function App() {
   useEffect(() => {
     if (!charge) return;
     return ecouter(({ action, id }) => {
-      const x = ref.current, d = x.d!, t = Date.now(), jour = id.slice(6);
+      const x = ref.current, d = x.d!, t = Date.now(), cible = id.slice(6), hr = horaire(d.reglages, id.slice(6));
       setOnglet(0);
-      if (action === 'start-prevu' && jour === cleJour(t)) x.start('main', Math.min(t, instant(jour, d.reglages.debut)));
-      if (action === 'off') x.changer((y) => absent(y, jour, 'off'));
+      if (action === 'start-prevu' && hr && cible === cleJour(t)) x.start('main', Math.min(t, instant(cible, hr.debut)));
+      if (action === 'off') x.changer((y) => absent(y, cible, 'off'));
       if (action === 'stop') x.stop();
       const j = courante(d, t);
       if (action === 'stop-prevu' && j && !j.fin) x.stop('main', Math.min(t, finPrevue(j, d.reglages)));
@@ -59,18 +61,23 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style={encre === NOIR ? 'dark' : 'light'} />
-      <SafeAreaView style={{ flex: 1, backgroundColor: fond }}>
-        <View style={{ flex: 1, paddingTop: 16 }}>
-          {onglet === 0 && <Aujourdhui a={a} />}
-          {onglet === 1 && <Historique a={a} />}
-          {onglet === 2 && <EcranReglages a={a} tester={() => setTest(true)} />}
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: fond }}>
+        <View style={{ flex: 1 }}>
+          {onglet === 0 && <Badge a={a} allerSemaine={(x) => { setJour(x); setOnglet(1); }} />}
+          {onglet === 1 && <Semaine a={a} depart={jour} />}
+          {onglet === 2 && <Export a={a} />}
+          {onglet === 3 && <EcranReglages a={a} tester={() => setTest(true)} />}
         </View>
-        <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingHorizontal: 12 }}>
-          {ONGLETS.map((nom, i) => (
-            <Pressable key={nom} accessibilityRole="tab" accessibilityState={{ selected: i === onglet }} onPress={() => setOnglet(i)}
-              style={{ flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' }}>
-              <T gras style={{ color: encre, fontSize: 15, lineHeight: 20 }}>{nom}</T>
-              <View style={{ height: 4, width: 28, borderRadius: 2, marginTop: 4, backgroundColor: i === onglet ? encre : 'transparent' }} />
+      </SafeAreaView>
+      <SafeAreaView edges={['bottom']} style={{ backgroundColor: '#0B0D14', borderTopWidth: 2, borderTopColor: JAUNE }}>
+        <View accessibilityRole="tablist" style={{ flexDirection: 'row', paddingTop: 8, paddingBottom: 6, paddingHorizontal: 8 }}>
+          {ONGLETS.map(([icone, nom], i) => (
+            <Pressable key={nom} accessibilityRole="tab" accessibilityState={{ selected: i === onglet }} onPress={() => { setJour(undefined); setOnglet(i); }}
+              style={{ flex: 1, minHeight: 52, alignItems: 'center', gap: 3 }}>
+              <View style={{ paddingHorizontal: 14, paddingVertical: 3, borderRadius: 16, backgroundColor: i === onglet ? JAUNE : 'transparent' }}>
+                <Icone nom={icone} couleur={i === onglet ? NOIR : JAUNE} />
+              </View>
+              <T gras={i === onglet} style={{ color: i === onglet ? JAUNE : BLANC, fontSize: 13, lineHeight: 17 }}>{nom}</T>
             </Pressable>
           ))}
         </View>

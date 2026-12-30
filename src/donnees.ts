@@ -17,7 +17,7 @@ export type Appli = {
   reprendre: () => void;
 };
 
-async function chercherPosition() {
+export async function chercherPosition() {
   if (Platform.OS === 'android') {
     const P = PermissionsAndroid.PERMISSIONS;
     const ok = (await PermissionsAndroid.check(P.ACCESS_FINE_LOCATION)) || (await PermissionsAndroid.check(P.ACCESS_COARSE_LOCATION));
