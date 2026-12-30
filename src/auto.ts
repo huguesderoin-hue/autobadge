@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 
 import Detection from '../modules/detection-trajet';
 import { compter, courante, Effet, Lieu, rangerSortie, ranger, zone } from './coeur';
-import { annoncer, retirer } from './rappels';
+import { annoncer, demanderStart, retirer } from './rappels';
 import { changer, charger, ecrit, lu } from './stock';
 
 const TACHE = 'autobadge-zones', PREFIXE = 'lieu:';
@@ -18,6 +18,7 @@ export async function traiter(nom: string, dedans: boolean) {
   await charger();
   let effet: Effet | undefined;
   const d = changer((x, t) => { const r = zone(x, nom, dedans, t); effet = r.effet; return r.d; });
+  if (effet === 'deja') await demanderStart(d!.demande!, nom);
   const j = d && courante(d, Date.now());
   if (!d || !j) return ecrit();
   if (effet === 'start') await annoncer('auto', `Badgé à ${lisible(j.debut.heure)}`, nom);

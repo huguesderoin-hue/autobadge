@@ -38,6 +38,7 @@ export default function App() {
       const x = ref.current, d = x.d!, t = Date.now(), cible = id.slice(6), hr = horaire(d.reglages, id.slice(6));
       setOnglet(0);
       if (action === 'start-prevu' && hr && cible === cleJour(t)) x.start('main', Math.min(t, instant(cible, hr.debut)));
+      if (action === 'start' && cible === cleJour(t)) x.start();
       if (action === 'off') x.changer((y) => absent(y, cible, 'off'));
       if (action === 'stop') x.stop();
       const j = courante(d, t);

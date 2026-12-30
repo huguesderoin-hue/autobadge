@@ -200,7 +200,13 @@ test('automatique : arrivée et départ', () => {
   r = C.zone(r.d, 'Atelier', false, t('17:12')); assert.equal(r.effet, 'stop'); assert.equal(r.d.journees[J].fin!.heure, t('17:12'));
 });
 test('automatique : premier état connu, rien n’est badgé', () => {
-  const d = { ...auto(), presence: undefined }; const r = C.zone(d, 'Atelier', true, t('8:42')); assert.equal(r.effet, undefined); assert.deepEqual(r.d.journees, {});
+  const d = { ...auto(), presence: undefined }; const r = C.zone(d, 'Atelier', true, t('8:42')); assert.equal(r.effet, 'deja'); assert.deepEqual(r.d.journees, {});
+  assert.ok(C.rappels(r.d, t('8:43')).every((x) => x.id !== `start-${J}`)); // une seule question par jour
+  assert.equal(C.zone({ ...r.d, presence: undefined }, 'Atelier', true, t('9:00')).effet, undefined);
+  assert.equal(C.zone(C.start(r.d, t('8:50')), 'Atelier', false, t('17:05')).effet, 'stop');
+  assert.equal(C.zone(C.start(d, t('8:30')), 'Atelier', true, t('8:42')).effet, undefined); // journée déjà lancée
+  for (const x of [t('6:00'), t('18:00'), t('9:00', '2027-01-09')]) assert.equal(C.zone(d, 'Atelier', true, x).effet, undefined);
+  assert.equal(C.zone(d, 'Atelier', false, t('8:42')).effet, undefined);
 });
 test('automatique : hors plage, congé, samedi, désactivé', () => {
   for (const [d, x] of [[auto(), t('7:00')], [auto(), t('10:30')], [C.absent(auto(), J, 'conge'), t('8:30')], [auto(), t('8:30', '2027-01-09')], [{ ...auto(), reglages: C.vide().reglages }, t('8:30')]] as const)

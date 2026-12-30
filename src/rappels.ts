@@ -1,7 +1,14 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { Donnees, rappels } from './coeur';
+import { courante, Donnees, rappels } from './coeur';
+
+// Sans ça, rien ne s'affiche quand l'appli est ouverte, par exemple juste après « Automatique ».
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async (n) => ({ shouldShowBanner: true, shouldShowList: true, shouldSetBadge: false, shouldPlaySound: n.request.identifier !== 'auto' }),
+  });
+}
 
 let file = Promise.resolve();
 
@@ -28,6 +35,14 @@ export function programmer(d: Donnees, t: number) {
       { identifier: 'encore', buttonTitle: 'Je travaille encore', options: { opensAppToForeground: false } },
     ]);
     await Notifications.setNotificationCategoryAsync('pause', [{ identifier: 'reprendre', buttonTitle: 'Reprendre' }]);
+    await Notifications.setNotificationCategoryAsync('deja', [
+      { identifier: 'start', buttonTitle: 'Démarrer maintenant' },
+      { identifier: 'start-prevu', buttonTitle: 'Depuis l’heure prévue' },
+    ]);
+    // Une question déjà réglée ne reste pas affichée.
+    const j = courante(d, t);
+    if (j) await Notifications.dismissNotificationAsync(`start-${j.jour}`).catch(() => {});
+    if (j?.fin) await Notifications.dismissNotificationAsync(`stop-${j.jour}`).catch(() => {});
     await Notifications.cancelAllScheduledNotificationsAsync();
     for (const x of rappels(d, t)) {
       await Notifications.scheduleNotificationAsync({
@@ -47,6 +62,15 @@ export async function annoncer(id: string, titre: string, texte: string) {
   }
   await Notifications.scheduleNotificationAsync({
     identifier: id, content: { title: titre, body: texte, sound: false }, trigger: Platform.OS === 'android' ? { channelId: 'badges' } : null,
+  }).catch(() => {});
+}
+/** L'automatique vient d'être activé alors que la personne est déjà au travail. */
+export async function demanderStart(jour: string, lieu: string) {
+  if (Platform.OS === 'web') return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: `start-${jour}`,
+    content: { title: 'Tu es déjà au travail ?', body: `${lieu} : ta journée n’a pas démarré. Depuis quand ?`, categoryIdentifier: 'deja' },
+    trigger: Platform.OS === 'android' ? { channelId: 'rappels' } : null,
   }).catch(() => {});
 }
 export const retirer = (id: string) => (Platform.OS === 'web' ? Promise.resolve() : Notifications.dismissNotificationAsync(id).catch(() => {}));

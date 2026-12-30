@@ -57,6 +57,8 @@ export type Donnees = {
   reglages: Reglages;
   /** Dernier état connu de la zone de travail. Sert à ignorer les événements répétés. */
   presence?: { lieu: string; dedans: boolean; heure: number };
+  /** Jour où l'app a déjà demandé « Tu as commencé ? » : elle ne le redemande pas. */
+  demande?: string;
 };
 export type Etat = 'arret' | 'marche' | 'pause' | 'fini';
 
@@ -248,7 +250,7 @@ export function completer(d: Donnees, jour: string, t: number): Donnees {
 
 // --- Automatique : arrivée et départ du lieu de travail ---
 
-export type Effet = 'start' | 'stop' | 'annule';
+export type Effet = 'start' | 'stop' | 'annule' | 'deja';
 /** Revenu dans les 20 minutes : ce n'était pas un départ. */
 const RETOUR = 20 * MIN;
 
@@ -267,10 +269,15 @@ export function zone(d: Donnees, lieu: string, dedans: boolean, t: number): { d:
   // Sortie d'un lieu alors qu'on est déjà dans un autre.
   if (avant?.dedans && !dedans && avant.lieu !== lieu) return { d };
   let x: Donnees = { ...d, presence: { lieu, dedans, heure: t } };
-  // Premier état connu : on apprend où est le téléphone, on ne badge rien.
-  if (!avant || !d.reglages.auto.actif) return { d: x };
-
+  if (!d.reglages.auto.actif) return { d: x };
   const j = courante(d, t);
+  if (!avant) {
+    // Premier état connu. Déjà au travail sans avoir démarré : l'heure d'arrivée est inconnue, on la demande.
+    const jour = cleJour(t), p = plage(d.reglages, jour);
+    if (!dedans || j || !p || !travaille(d, jour) || d.demande === jour) return { d: x };
+    if (t < p.arrivee[0] || t > instant(jour, apres(horaire(d.reglages, jour)!.debut, horaire(d.reglages, jour)!.fin))) return { d: x };
+    return { d: { ...x, demande: jour }, effet: 'deja' };
+  }
   if (dedans) {
     if (j && !j.fin && j.sortie) { const { sortie, ...reste } = j; return { d: poser(x, reste) }; }
     if (j?.fin?.source === 'auto' && t - j.fin.heure <= RETOUR) { const { fin, ...reste } = j; return { d: poser(x, reste), effet: 'annule' }; }
@@ -423,7 +430,7 @@ export function rappels(d: Donnees, t: number, joursDevant = 7): Rappel[] {
   }
   for (let n = 0; n < joursDevant; n++) {
     const jour = jourPlus(cleJour(t), n);
-    if (!travaille(d, jour) || d.journees[jour]) continue;
+    if (!travaille(d, jour) || d.journees[jour] || d.demande === jour) continue;
     const hr = horaire(r, jour)!;
     l.push({
       id: `start-${jour}`, type: 'start',
