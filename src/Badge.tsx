@@ -4,6 +4,7 @@ import { AppState, Pressable, ScrollView, useWindowDimensions, View } from 'reac
 import {
   aCompleter, bilan, Borne, cleJour, compter, courante, departProbable, enPause, entre, etat, ferie, finEstimee, horaire, jourPlus, MIN, numJour, prevu, semaine, supp,
 } from './coeur';
+import { estPro } from './Abonnement';
 import { autorisation, Autorisation, lieuxSuivis, surveiller } from './auto';
 import type { Appli } from './donnees';
 import { BLANC, Bouton, CLAIR, dur, duree, GRIS, h, Icone, JAUNE, JL, JN, Lien, ligne, MC, MOIS, NOIR, plus, ROUGE, T } from './theme';
@@ -15,8 +16,8 @@ export const COULEURS = {
 };
 
 /** Automatique ou manuel, sans passer par les réglages. */
-function Mode({ a, encre, fond, regler }: { a: Appli; encre: string; fond: string; regler: () => void }) {
-  const r = a.d!.reglages, { actif } = r.auto;
+function Mode({ a, encre, fond, regler, sAbonner }: { a: Appli; encre: string; fond: string; regler: () => void; sAbonner: () => void }) {
+  const r = a.d!.reglages, pro = estPro(a), actif = pro && r.auto.actif;
   const [droit, setDroit] = useState<Autorisation>('ok');
   useEffect(() => {
     const voir = () => { autorisation().then(setDroit); };
@@ -26,6 +27,7 @@ function Mode({ a, encre, fond, regler }: { a: Appli; encre: string; fond: strin
   }, [actif]);
   const manque = !lieuxSuivis(r.lieux).length ? 'Il manque ton lieu de travail' : droit !== 'ok' ? 'Il manque l’accès à ta position' : '';
   const choisir = (x: boolean) => () => {
+    if (x && !pro) return sAbonner();
     if (x === actif) { if (x && manque) regler(); return; }
     a.changer((d) => ({ ...d, reglages: { ...d.reglages, auto: { ...d.reglages.auto, actif: x } } }));
     surveiller();
@@ -46,7 +48,7 @@ function Mode({ a, encre, fond, regler }: { a: Appli; encre: string; fond: strin
   );
 }
 
-export default function Badge({ a, allerSemaine, reglerAuto }: { a: Appli; allerSemaine: (jour: string) => void; reglerAuto: () => void }) {
+export default function Badge({ a, allerSemaine, reglerAuto, sAbonner }: { a: Appli; sAbonner: () => void; allerSemaine: (jour: string) => void; reglerAuto: () => void }) {
   const { width } = useWindowDimensions();
   const d = a.d!, t = a.maintenant, e = etat(d, t), j = courante(d, t), auj = cleJour(t), jour = j?.jour ?? auj;
   const { encre } = COULEURS[e], sombre = encre === BLANC, carte = sombre ? GRIS : e === 'pause' ? '#ECECE8' : '#F2B70F';
@@ -118,7 +120,7 @@ export default function Badge({ a, allerSemaine, reglerAuto }: { a: Appli; aller
         </View>
       )}
 
-      <Mode a={a} encre={encre} fond={carte} regler={reglerAuto} />
+      <Mode a={a} encre={encre} fond={carte} regler={reglerAuto} sAbonner={sAbonner} />
 
       {parti && (
         <View style={{ backgroundColor: carte, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14, gap: 10 }}>

@@ -59,6 +59,8 @@ export type Donnees = {
   presence?: { lieu: string; dedans: boolean; heure: number };
   /** Jour où l'app a déjà demandé « Tu as commencé ? » : elle ne le redemande pas. */
   demande?: string;
+  /** Version de test : voir l'app comme un compte gratuit. */
+  testGratuit?: boolean;
 };
 export type Etat = 'arret' | 'marche' | 'pause' | 'fini';
 

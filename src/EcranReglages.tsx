@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 
+import { estPro } from './Abonnement';
 import { autorisation, Autorisation, autoriser, lieuxSuivis, surveiller } from './auto';
 import {
   absent, cleJour, CYCLES, dureeDue, Equipes, ferie, Horaire, horaire, instant, jourPlus, Lieu, lundi, Modele, numJour, plage, Poste, poste, Reglages, travaille,
@@ -245,7 +246,7 @@ function Lieux({ a, mettre }: { a: Appli; mettre: (x: Partial<Reglages>) => void
   );
 }
 
-function Automatique({ a, mettre, tester }: { a: Appli; mettre: (x: Partial<Reglages>) => void; tester: () => void }) {
+function Automatique({ a, mettre, tester, sAbonner }: { a: Appli; sAbonner: () => void; mettre: (x: Partial<Reglages>) => void; tester: () => void }) {
   const d = a.d!, r = d.reglages, { auto } = r, lieux = lieuxSuivis(r.lieux);
   const [droit, setDroit] = useState<Autorisation>();
   const verifier = () => { autorisation().then((x) => { setDroit(x); surveiller(); }); };
@@ -262,7 +263,7 @@ function Automatique({ a, mettre, tester }: { a: Appli; mettre: (x: Partial<Regl
   return (
     <>
       <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Tu arrives au travail, ta journée démarre. Tu en pars le soir, elle s’arrête. Ton téléphone reste en poche.</T>
-      <Choix<'oui' | 'non'> valeur={auto.actif ? 'oui' : 'non'} options={[['oui', 'Activé'], ['non', 'Désactivé']]} action={(v) => poser({ actif: v === 'oui' })} />
+      <Choix<'oui' | 'non'> valeur={auto.actif ? 'oui' : 'non'} options={[['oui', 'Activé'], ['non', 'Désactivé']]} action={(v) => (v === 'oui' && !estPro(a) ? sAbonner() : poser({ actif: v === 'oui' }))} />
       {auto.actif && !!manque && (
         <View style={{ backgroundColor: JAUNE, borderRadius: 18, padding: 14, gap: 10 }}>
           <T gras style={{ color: NOIR, fontSize: 16, lineHeight: 22 }}>{manque}</T>
@@ -291,14 +292,14 @@ function Automatique({ a, mettre, tester }: { a: Appli; mettre: (x: Partial<Regl
   );
 }
 
-export default function EcranReglages({ a, tester, auto }: { a: Appli; tester: () => void; /** Arrivé depuis « Automatique » : ouvre ce qui manque. */ auto?: boolean }) {
+export default function EcranReglages({ a, tester, auto, sAbonner }: { a: Appli; sAbonner: () => void; tester: () => void; /** Arrivé depuis « Automatique » : ouvre ce qui manque. */ auto?: boolean }) {
   const r = a.d!.reglages;
   const [sansLieu] = useState(!lieuxSuivis(r.lieux).length);
   const [notif, setNotif] = useState(true);
   useEffect(() => { permises().then(setNotif); }, []);
   const mettre = (x: Partial<Reglages>) => a.changer((d) => ({ ...d, reglages: { ...d.reglages, ...x } }));
   const lieux = <Section titre="Mes lieux" ouverte={auto && sansLieu} note="Enregistre ton travail quand tu y es : tes journées porteront son nom."><Lieux a={a} mettre={mettre} /></Section>;
-  const automatique = <Section titre="Démarrage automatique" ouverte={auto}><Automatique a={a} mettre={mettre} tester={tester} /></Section>;
+  const automatique = <Section titre="Démarrage automatique" ouverte={auto}><Automatique a={a} mettre={mettre} tester={tester} sAbonner={sAbonner} /></Section>;
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 22, paddingTop: 20, paddingBottom: 28, gap: 16 }}>
       <T gras accessibilityRole="header" style={{ color: BLANC, fontSize: 32, lineHeight: 36, letterSpacing: -0.5 }}>Réglages</T>
@@ -314,6 +315,14 @@ export default function EcranReglages({ a, tester, auto }: { a: Appli; tester: (
       <Section titre="Mes congés"><Conges a={a} /></Section>
       <Section titre="Jours fériés" note="Déjà comptés comme non travaillés. Change-les si tu travailles ce jour-là."><Feries r={r} t={a.maintenant} mettre={mettre} /></Section>
       {!auto && <>{lieux}{automatique}</>}
+      <Section titre="Version de test" note="Ces choix disparaîtront dans l’app vendue.">
+        <Choix<'pro' | 'gratuit'> valeur={estPro(a) ? 'pro' : 'gratuit'} options={[['pro', 'Voir en Pro'], ['gratuit', 'Voir en gratuit']]}
+          action={(v) => {
+            // Un compte gratuit n'a pas l'automatique : il est coupé, les réglages restent.
+            a.changer((d) => ({ ...d, testGratuit: v === 'gratuit' || undefined, reglages: v === 'gratuit' ? { ...d.reglages, auto: { ...d.reglages.auto, actif: false } } : d.reglages }));
+            surveiller();
+          }} />
+      </Section>
       <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Tes heures sont seulement dans ce téléphone. Autobadge est un suivi personnel, sans valeur juridique.</T>
     </ScrollView>
   );

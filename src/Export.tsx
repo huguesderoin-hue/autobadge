@@ -4,12 +4,13 @@ import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 
+import { estPro } from './Abonnement';
 import { bilan, cleJour, entre } from './coeur';
 import type { Appli } from './donnees';
 import { excel, grouper, html, parMois, parSemaine } from './releve';
 import { BLANC, Bouton, CadreSupp, CHAMP, CLAIR, duree, GRIS, JAUNE, ligne, MC, MOIS, NOIR, plus, Rond, solde, T } from './theme';
 
-export default function Export({ a }: { a: Appli }) {
+export default function Export({ a, sAbonner }: { a: Appli; sAbonner: () => void }) {
   const d = a.d!, t = a.maintenant, { width } = useWindowDimensions();
   const [an0, mo0] = cleJour(t).split('-').map(Number);
   const [annuel, setAnnuel] = useState(false);
@@ -29,6 +30,7 @@ export default function Export({ a }: { a: Appli }) {
   const dernier = annuel ? an >= an0 : an > an0 || (an === an0 && mo >= mo0);
 
   const fabriquer = (type: 'pdf' | 'xlsx') => async () => {
+    if (!estPro(a)) return sAbonner();
     setOccupe(true);
     try {
       const f = new File(Paths.cache, `Heures ${titre}.${type}`);

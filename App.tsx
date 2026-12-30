@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import Abonnement from './src/Abonnement';
+import { surveiller } from './src/auto';
 import Badge, { COULEURS } from './src/Badge';
 import { absent, cleJour, courante, etat, finPrevue, horaire, instant } from './src/coeur';
 import { useAppli } from './src/donnees';
@@ -27,6 +29,8 @@ export default function App() {
   const [jour, setJour] = useState<string>();
   const [auto, setAuto] = useState(false);
   const [test, setTest] = useState(false);
+  /** Ce que la personne voulait faire en arrivant sur l'abonnement. */
+  const [offre, setOffre] = useState<'auto' | 'export'>();
   const ref = useRef(a);
   useEffect(() => { ref.current = a; });
 
@@ -60,16 +64,34 @@ export default function App() {
   if (!polices || !a.d) return <View style={{ flex: 1, backgroundColor: NOIR }} />;
   if (test) return <EcranTest fermer={() => setTest(false)} />;
 
+  if (offre) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: NOIR }}>
+          <Abonnement a={a} fermer={() => setOffre(undefined)} reussi={() => {
+            setOffre(undefined);
+            if (offre !== 'auto') return;
+            // Il voulait l'automatique : on l'active et on l'amène à ce qu'il reste à régler.
+            a.changer((d) => ({ ...d, reglages: { ...d.reglages, auto: { ...d.reglages.auto, actif: true } } }));
+            surveiller();
+            setAuto(true);
+            setOnglet(3);
+          }} />
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
+  }
   const { fond, encre } = onglet === 0 ? COULEURS[etat(a.d, a.maintenant)] : { fond: NOIR, encre: BLANC };
   return (
     <SafeAreaProvider>
       <StatusBar style={encre === NOIR ? 'dark' : 'light'} />
       <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: fond }}>
         <View style={{ flex: 1 }}>
-          {onglet === 0 && <Badge a={a} allerSemaine={(x) => { setJour(x); setOnglet(1); }} reglerAuto={() => { setAuto(true); setOnglet(3); }} />}
+          {onglet === 0 && <Badge a={a} allerSemaine={(x) => { setJour(x); setOnglet(1); }} reglerAuto={() => { setAuto(true); setOnglet(3); }} sAbonner={() => setOffre('auto')} />}
           {onglet === 1 && <Semaine a={a} depart={jour} />}
-          {onglet === 2 && <Export a={a} />}
-          {onglet === 3 && <EcranReglages a={a} auto={auto} tester={() => setTest(true)} />}
+          {onglet === 2 && <Export a={a} sAbonner={() => setOffre('export')} />}
+          {onglet === 3 && <EcranReglages a={a} sAbonner={() => setOffre('auto')} auto={auto} tester={() => setTest(true)} />}
         </View>
       </SafeAreaView>
       <SafeAreaView edges={['bottom']} style={{ backgroundColor: '#0B0D14', borderTopWidth: 2, borderTopColor: JAUNE }}>
