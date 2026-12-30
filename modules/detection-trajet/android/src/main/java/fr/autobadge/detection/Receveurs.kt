@@ -9,6 +9,7 @@ import com.google.android.gms.location.ActivityTransitionResult
 import com.google.android.gms.location.DetectedActivity
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
+import kotlin.math.abs
 
 class ReveilReceiver : BroadcastReceiver() {
   override fun onReceive(contexte: Context, intention: Intent) {
@@ -24,9 +25,12 @@ class ReveilReceiver : BroadcastReceiver() {
           DetectedActivity.STILL -> "immobile"
           else -> "inconnu"
         }
-        val avant = Detecteur.reglages(contexte).getString("dernierMode", null)
+        val reglages = Detecteur.reglages(contexte)
+        val avant = reglages.getString("dernierMode", null)
+        // À chaque ouverture de l'app, Google renvoie la dernière activité : on l'a déjà.
+        if (avant == mode && abs(heure - reglages.getLong("derniereHeure", 0)) < 2_000) return@forEach
         Journal.noter(contexte, "mouvement", heure = heure, mode = mode)
-        Detecteur.reglages(contexte).edit().putString("dernierMode", mode).apply()
+        reglages.edit().putString("dernierMode", mode).putLong("derniereHeure", heure).apply()
         if ((avant == "vehicule" || avant == "velo") && (mode == "marche" || mode == "immobile")) {
           Detecteur.prevenir(contexte, "Fin de trajet détectée", heure)
         }

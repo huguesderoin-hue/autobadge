@@ -68,3 +68,8 @@ test('journal abîmé et export', () => {
   assert.equal(e.length, 1);
   assert.match(versCsv([{ ...e[0], detail: 'a;b' }], []), /"a;b"/);
 });
+test('mouvement renvoyé par Android : compté une fois', () => {
+  const l = (recu: number, heure = 5000) => JSON.stringify({ type: 'mouvement', mode: 'vehicule', heure, recu });
+  const e = lireJournal([l(90000, 5400), l(5001), l(5001)].join('\n'));
+  assert.deepEqual(e.map((x) => x.recu), [5001]);
+});

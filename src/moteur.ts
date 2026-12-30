@@ -37,7 +37,11 @@ export function lireJournal(texte: string): Evenement[] {
     if (!ligne.trim()) continue;
     try { sortie.push(JSON.parse(ligne)); } catch { /* ligne coupée : on l'ignore */ }
   }
-  return sortie.sort((a, b) => a.heure - b.heure);
+  sortie.sort((a, b) => a.heure - b.heure || a.recu - b.recu);
+  // Android renvoie parfois deux fois le même mouvement : on garde le premier reçu.
+  return sortie.filter((e, i) => e.type !== 'mouvement' || !sortie.some((x, j) =>
+    j !== i && x.type === 'mouvement' && x.mode === e.mode && Math.abs(x.heure - e.heure) < 2000
+    && (x.recu < e.recu || (x.recu === e.recu && j < i))));
 }
 
 export const mouvementsDuJournal = (evts: Evenement[]): Mouvement[] =>

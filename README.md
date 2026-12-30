@@ -26,4 +26,4 @@ Ne jamais mettre dans ce dépôt un mot de passe, un jeton Expo ou un certificat
 
 ## État
 
-Le code Swift et Kotlin n'a pas encore été compilé : la première fabrication Expo peut demander des corrections.
+Compilée par Expo pour iPhone (simulateur) et Android le 30/12/2026. Premier trajet réel sur Android : réveils en arrière-plan OK, fin de trajet encore à vérifier.
