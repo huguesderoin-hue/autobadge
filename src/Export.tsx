@@ -8,6 +8,7 @@ import { estPro } from './Abonnement';
 import { bilan, cleJour, entre } from './coeur';
 import type { Appli } from './donnees';
 import { excel, grouper, html, parMois, parSemaine } from './releve';
+import Sauvegarde from './Sauvegarde';
 import { BLANC, Bouton, CadreSupp, CHAMP, CLAIR, duree, GRIS, JAUNE, ligne, MC, MOIS, NOIR, plus, Rond, solde, T } from './theme';
 
 export default function Export({ a, sAbonner }: { a: Appli; sAbonner: () => void }) {
@@ -87,6 +88,7 @@ export default function Export({ a, sAbonner }: { a: Appli; sAbonner: () => void
         <Bouton texte="Excel" action={fabriquer('xlsx')} fond={BLANC} encre={NOIR} inactif={!js.length || occupe} style={{ flex: 1 }} />
       </View>
       <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Chaque journée avec ses lieux et ses liens carte. Les heures corrigées sont signalées.</T>
+      <Sauvegarde a={a} />
     </ScrollView>
   );
 }

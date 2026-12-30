@@ -18,7 +18,8 @@ export type Pause = { debut: number; fin?: number; payee: boolean };
 export type Journee = { jour: string; debut: Borne; fin?: Borne; pauses: Pause[]; /** Horaire du jour au moment du Start : changer ses réglages ne réécrit pas le passé. */ horaire?: Horaire | null; /** Pause prévue pas prise : rien n'est déduit. */ sansPause?: boolean; /** Sortie du lieu avant l'heure du départ : repas, course, ou vrai départ. */ sortie?: { heure: number; position?: Position | null } };
 export type Absence = 'conge' | 'off';
 /** Minutes depuis minuit. Une fin avant le début = équipe de nuit. */
-export type Horaire = { debut: number; fin: number; pauseA: number; pause: number };
+/** `due` : durée due, seulement si elle diffère de fin - début - pause. */
+export type Horaire = { debut: number; fin: number; pauseA: number; pause: number; due?: number };
 /** Matin, après-midi, nuit, repos. */
 export type Poste = 'M' | 'A' | 'N' | 'R';
 export type Equipes = {
@@ -375,7 +376,7 @@ export function horaire(r: Reglages, jour: string): Horaire | undefined {
 }
 /** Horaire d'une journée badgée : celui du jour où elle a été faite. */
 const horaireDe = (j: Journee, r: Reglages) => (j.horaire === undefined ? horaire(r, j.jour) : j.horaire ?? undefined);
-export const dureeDue = (h: Horaire) => apres(h.debut, h.fin) - h.debut - h.pause;
+export const dureeDue = (h: Horaire) => h.due ?? apres(h.debut, h.fin) - h.debut - h.pause;
 export const fenetrePause = (jour: string, h: Horaire): [number, number] =>
   [instant(jour, apres(h.debut, h.pauseA)), instant(jour, apres(h.debut, h.pauseA) + h.pause)];
 
@@ -490,10 +491,20 @@ export function lire(texte: string): Donnees | undefined {
   if (!texte) return vide();
   try {
     const x = JSON.parse(texte);
-    if (x?.version !== 1 || typeof x.journees !== 'object') return undefined;
+    if (x?.version !== 1 || !x.journees || typeof x.journees !== 'object') return undefined;
     return { ...vide(), ...x, reglages: { ...REGLAGES, ...x.reglages, auto: { ...REGLAGES.auto, ...x.reglages?.auto }, equipes: { ...REGLAGES.equipes, ...x.reglages?.equipes } } };
   } catch {
     return undefined;
   }
+}
+/** Reprend une sauvegarde sans rien écraser : les journées déjà dans le téléphone sont gardées. */
+export function restaurer(d: Donnees, texte: string): { d: Donnees; journees: number } | undefined {
+  const x = texte.trim() ? lire(texte) : undefined;
+  const nombre = (n: unknown) => typeof n === 'number' && Number.isFinite(n);
+  if (!x || !Object.entries(x.journees).every(([k, j]) => /^\d{4}-\d\d-\d\d$/.test(k) && j?.jour === k && nombre(j.debut?.heure) && (!j.fin || nombre(j.fin.heure)) && Array.isArray(j.pauses))) return undefined;
+  return {
+    d: { ...d, journees: { ...x.journees, ...d.journees }, absences: { ...x.absences, ...d.absences }, reglages: x.reglages },
+    journees: Object.keys(x.journees).filter((k) => !d.journees[k]).length,
+  };
 }
 export const lienCarte = (p: Position) => `https://maps.google.com/?q=${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;

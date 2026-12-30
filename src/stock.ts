@@ -3,6 +3,7 @@
 import Detection from '../modules/detection-trajet';
 import { absorber as rejouer, Donnees, instantane, lire } from './coeur';
 import { programmer } from './rappels';
+import { copier } from './copie';
 
 let actuel: Donnees | undefined;
 let illisible: string | undefined;
@@ -19,7 +20,7 @@ export function charger(): Promise<void> {
     actuel = lire(texte);
     // Un fichier illisible n'est jamais écrasé.
     if (!actuel) illisible = texte;
-    else { programmer(actuel, Date.now()); montrer(actuel); }
+    else { programmer(actuel, Date.now()); montrer(actuel); copier(actuel); }
   }).catch((e) => { illisible = String(e); }).then(absorber).then(() => abonnes.forEach((f) => f())));
 }
 
@@ -46,6 +47,7 @@ export function changer(f: (d: Donnees, t: number) => Donnees): Donnees | undefi
   // Les écritures se suivent dans l'ordre : la dernière gagne toujours.
   file = file.then(() => Detection.ecrireDonnees(JSON.stringify(apres))).then(() => { ecritureOk = true; }, () => { ecritureOk = false; });
   montrer(apres);
+  copier(apres);
   programmer(apres, t);
   abonnes.forEach((g) => g());
   return apres;

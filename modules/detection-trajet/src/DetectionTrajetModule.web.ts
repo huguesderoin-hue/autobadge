@@ -19,6 +19,7 @@ const etat: Etat = {
   active: true, position: 'toujours', positionPrecise: true, mouvement: 'ok', notifications: 'ok',
   travail: true, maison: false, batterie: 61,
 };
+let sauvegarde = false;
 const rien = async () => {};
 
 export default {
@@ -29,6 +30,8 @@ export default {
   position: async () => { await new Promise((r) => setTimeout(r, 300)); return { lat: 49.2757, lon: -0.259, precision: 12, heure: Date.now() }; },
   lireDonnees: async () => (globalThis as any).DONNEES ?? '', ecrireDonnees: async (x: string) => { (globalThis as any).DONNEES = x; },
   ecrireWidget: rien, lireActions: async () => '', retirerActions: rien,
+  choisirSauvegarde: async () => (sauvegarde = true), sauvegardeActive: async () => sauvegarde,
+  sauvegarder: async (x: string) => { (globalThis as any).COPIE = x; }, arreterSauvegarde: async () => { sauvegarde = false; },
   temoin: rien,
   lireJournal: async () => journal.map((e) => JSON.stringify(e)).join('\n'),
   effacerJournal: rien,

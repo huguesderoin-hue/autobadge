@@ -30,6 +30,7 @@ const TRACES = {
   reglages: 'M3 8h9M18 8h3M3 16h3M12 16h9M15 5a3 3 0 100 6 3 3 0 000-6zM9 13a3 3 0 100 6 3 3 0 000-6z',
   fleche: 'M4 12h15M13 6l6 6-6 6', suite: 'M9 5l7 7-7 7', bas: 'M6 9l6 6 6-6', haut: 'M6 15l6-6 6 6', coche: 'M5 12.5l4.5 4.5L19 7.5',
   repas: 'M6 2v7a3 3 0 006 0V2M9 2v20M18 22V2c-3 1-4 5-4 11h4',
+  nuage: 'M7 19a4.5 4.5 0 01-.6-8.96A6 6 0 0118 9.5a4.8 4.8 0 01-.8 9.5zM12 16v-5M9.8 13l2.2-2.2 2.2 2.2',
   lieu: 'M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z',
 };
 export function Icone({ nom, taille = 24, couleur = JAUNE }: { nom: keyof typeof TRACES; taille?: number; couleur?: string }) {
@@ -61,7 +62,7 @@ export function CadreSupp({ total }: { total: number }) {
 
 const f = { moyen: 'Archivo-Moyen', gras: 'Archivo-Gras', chiffres: 'Archivo-Chiffres' };
 export function T({ children, style, gras, chiffres, ...p }:
-  { children: ReactNode; style?: StyleProp<TextStyle>; gras?: boolean; chiffres?: boolean; numberOfLines?: number; accessibilityRole?: 'header' }) {
+  { children: ReactNode; style?: StyleProp<TextStyle>; gras?: boolean; chiffres?: boolean; numberOfLines?: number; accessibilityRole?: 'header' | 'alert' }) {
   return (
     <Text maxFontSizeMultiplier={chiffres ? 1 : 1.3} {...p}
       style={[{ fontFamily: chiffres ? f.chiffres : gras ? f.gras : f.moyen, fontSize: 17, lineHeight: 24 }, style]}>{children}</Text>

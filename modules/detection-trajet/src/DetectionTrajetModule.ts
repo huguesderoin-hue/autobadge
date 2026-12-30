@@ -22,6 +22,11 @@ declare class DetectionTrajetModule extends NativeModule<EvenementsModule> {
   /** Appuis faits sur le widget, une ligne JSON chacun. */
   lireActions(): Promise<string>;
   retirerActions(n: number): Promise<void>;
+  /** Fait choisir un emplacement (Drive, iCloud…), y écrit une première fois. Faux si annulé. */
+  choisirSauvegarde(nom: string, contenu: string): Promise<boolean>;
+  sauvegardeActive(): Promise<boolean>;
+  sauvegarder(json: string): Promise<void>;
+  arreterSauvegarde(): Promise<void>;
   temoin(sens: 'arrivee' | 'depart'): Promise<void>;
   /** Journal brut : une ligne JSON par événement. */
   lireJournal(): Promise<string>;

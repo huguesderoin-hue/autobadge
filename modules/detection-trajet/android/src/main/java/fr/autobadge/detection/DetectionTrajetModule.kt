@@ -1,6 +1,7 @@
 package fr.autobadge.detection
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.util.AtomicFile
@@ -14,7 +15,12 @@ import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
 
+private const val CHOIX_SAUVEGARDE = 4217
+
 class DetectionTrajetModule : Module() {
+  /** Choix de l'emplacement en cours : la réponse attendue et ce qu'il faudra écrire. */
+  private var choix: Pair<Promise, String>? = null
+
   private val contexte: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -103,6 +109,49 @@ class DetectionTrajetModule : Module() {
     AsyncFunction("lireActions") { Widget.lireActions(contexte) }
 
     AsyncFunction("retirerActions") { n: Int -> Widget.retirerActions(contexte, n) }
+
+    // Vrai si un emplacement a été choisi, faux si la personne a annulé.
+    AsyncFunction("choisirSauvegarde") { nom: String, contenu: String, promise: Promise ->
+      val ecran = appContext.throwingActivity
+      choix?.first?.resolve(false)
+      choix = Pair(promise, contenu)
+      try {
+        ecran.startActivityForResult(Sauvegarde.demande(nom), CHOIX_SAUVEGARDE)
+      } catch (e: Exception) {
+        choix = null
+        promise.reject("ERR_SAUVEGARDE", "Aucune application pour enregistrer un fichier", e)
+      }
+    }
+
+    OnActivityResult { _, retour ->
+      if (retour.requestCode == CHOIX_SAUVEGARDE) {
+        val attente = choix
+        choix = null
+        val uri = retour.data?.data
+        if (attente != null) {
+          if (retour.resultCode != Activity.RESULT_OK || uri == null) {
+            attente.first.resolve(false)
+          } else {
+            val c = contexte
+            // Un cloud peut être lent : jamais sur le fil de l'écran.
+            Thread {
+              try {
+                Sauvegarde.choisir(c, uri, attente.second)
+                attente.first.resolve(true)
+              } catch (e: Exception) {
+                attente.first.reject("ERR_SAUVEGARDE", e.message ?: "Emplacement refusé", e)
+              }
+            }.start()
+          }
+        }
+      }
+    }
+
+    AsyncFunction("sauvegardeActive") { Sauvegarde.active(contexte) }
+
+    AsyncFunction("sauvegarder") { json: String -> Sauvegarde.ecrire(contexte, json) }
+
+    AsyncFunction("arreterSauvegarde") { Sauvegarde.arreter(contexte) }
 
     AsyncFunction("temoin") { sens: String ->
       Journal.noter(contexte, if (sens == "arrivee") "temoin_arrivee" else "temoin_depart")

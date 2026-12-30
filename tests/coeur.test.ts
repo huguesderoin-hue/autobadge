@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as C from '../src/coeur.ts';
+import { calculee, versHoraire, versSaisie } from '../src/formulaire.ts';
 
 const J = '2027-01-05'; // mardi
 const t = (s: string, jour = J) => { const [h, m] = s.split(':').map(Number); return C.instant(jour, h * 60 + m); };
@@ -271,4 +272,28 @@ test('widget : les appuis sont rejoués, position comprise', () => {
   const d = C.absorber(C.vide(), [...l, '{"a":"sto']); const j = d.journees[J];
   assert.equal(j.debut.source, 'widget'); assert.equal(j.debut.position!.lat, 1); assert.equal(j.fin!.position, null); assert.equal(compte(d).travail, 498 - 60 - 10);
   assert.equal(C.absorber(d, l).journees[J].fin!.heure, t('17:00')); // relu deux fois : sans effet
+});
+
+test('horaires saisis : mêmes règles que la badgeuse', () => {
+  const s = { debut: 525, fin: 1050, pauseDe: 780, pauseA: 840 };
+  assert.deepEqual(versHoraire(s), { h: { debut: 525, fin: 1050, pauseA: 780, pause: 60 } });
+  assert.deepEqual(versSaisie(versHoraire(s).h), { ...s, due: undefined }); assert.equal(calculee(s), 465);
+  const h = versHoraire({ ...s, due: 450 }).h!; assert.equal(C.dureeDue(h), 450); assert.equal(versSaisie(h).due, 450);
+  assert.deepEqual(versHoraire({}), {}); assert.equal(versHoraire({ debut: 525 }).erreur, 'horaires');
+  assert.equal(versHoraire({ debut: 1050, fin: 525 }).h!.pause, 0); assert.equal(versHoraire({ debut: 525, fin: 500 }).erreur, 'horaires');
+  assert.equal(versHoraire({ ...s, pauseA: undefined }).erreur, 'pause'); assert.equal(versHoraire({ ...s, pauseA: 1100 }).erreur, 'pause');
+  assert.deepEqual(versHoraire({ debut: 1260, fin: 300, pauseDe: 1430, pauseA: 10 }).h, { debut: 1260, fin: 300, pauseA: 1430, pause: 20 });
+  assert.equal(versHoraire({ ...s, due: 600 }).erreur, 'due');
+});
+test('durée due fixée : heures supp. comptées à partir d’elle', () => {
+  const h = { debut: 510, fin: 1020, pauseA: 750, pause: 60, due: 420 };
+  const v = C.vide(), d0 = { ...v, reglages: { ...v.reglages, horaires: { 2: h } } };
+  const d = C.stop(C.start(d0, t('8:30')), t('17:00')); assert.equal(C.prevu(d, J), 420); assert.equal(compte(d).travail, 450);
+});
+test('reprendre une sauvegarde : ajoute sans écraser, refuse le reste', () => {
+  const ici = journee('8:30', '17:00'), la = journee('9:00', '18:00');
+  la.journees['2027-01-04'] = { ...la.journees[J], jour: '2027-01-04' };
+  const r = C.restaurer(ici, JSON.stringify(la))!;
+  assert.equal(r.journees, 1); assert.equal(r.d.journees[J].debut.heure, t('8:30')); assert.ok(r.d.journees['2027-01-04']);
+  for (const x of ['', ' ', '{}', 'abc', '{"version":1}', '{"version":1,"journees":null}', '{"version":1,"journees":{"2027-01-04":{}}}']) assert.equal(C.restaurer(ici, x), undefined, x);
 });

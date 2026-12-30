@@ -11,8 +11,9 @@ const TEXTE: [string, string[]][] = [
   ['Où sont tes heures ?', [
     'Dans ton téléphone. Il n’y a pas de compte, et nous ne recevons ni tes heures, ni ta position. Ton employeur n’y a pas accès par l’appli.',
     `Si la sauvegarde ${NUAGE} de ton téléphone est activée, elle en garde aussi une copie dans ton propre compte ${NUAGE}. Nous n’y avons pas accès.`,
-    'Sans cette sauvegarde, un téléphone perdu ou cassé, ou l’appli supprimée, et tes heures sont perdues pour de bon.',
-    'Cette sauvegarde ne passe pas d’un iPhone à un Android, ni l’inverse.',
+    'Avec « Sauvegarde automatique » dans Export, une copie part aussi dans le fichier de ton cloud que tu as choisi : tes heures, tes réglages et les positions de tes journées. Nous n’y avons pas accès non plus.',
+    'Sans sauvegarde, un téléphone perdu ou cassé, ou l’appli supprimée, et tes heures sont perdues pour de bon.',
+    'Pour passer d’un iPhone à un Android, ou l’inverse, reprends le fichier de ta sauvegarde automatique depuis Export.',
   ]],
   ['Ta position', [
     'Elle est relevée au début et à la fin de ta journée. Si l’automatique est activé, ton téléphone surveille aussi ton arrivée et ton départ de tes lieux de travail, même appli fermée. Tes trajets ne sont pas enregistrés.',

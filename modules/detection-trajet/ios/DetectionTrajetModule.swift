@@ -81,6 +81,23 @@ public class DetectionTrajetModule: Module {
 
     AsyncFunction("retirerActions") { (_: Int) in }
 
+    // Vrai si un emplacement a été choisi, faux si la personne a annulé.
+    AsyncFunction("choisirSauvegarde") { (nom: String, contenu: String, promise: Promise) in
+      guard let ecran = self.appContext?.utilities?.currentViewController() else { return promise.resolve(false) }
+      Sauvegarde.partage.choisir(nom: nom, contenu: contenu, depuis: ecran) { resultat in
+        switch resultat {
+        case .success(let choisi): promise.resolve(choisi)
+        case .failure(let erreur): promise.reject("ERR_SAUVEGARDE", erreur.localizedDescription)
+        }
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("sauvegardeActive") { () -> Bool in Sauvegarde.partage.active }
+
+    AsyncFunction("sauvegarder") { (json: String) in try Sauvegarde.partage.ecrire(json) }
+
+    AsyncFunction("arreterSauvegarde") { Sauvegarde.partage.arreter() }
+
     AsyncFunction("temoin") { (sens: String) in
       Detecteur.partage.noter(sens == "arrivee" ? "temoin_arrivee" : "temoin_depart")
     }.runOnQueue(.main)

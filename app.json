@@ -2,13 +2,13 @@
   "expo": {
     "name": "Autobadge",
     "slug": "autobadge-test",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "fr.autobadge.test",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "supportsTablet": false,
       "infoPlist": {
         "CFBundleDevelopmentRegion": "fr",
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "fr.autobadge.test",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icone-android.png",
         "backgroundColor": "#FFC92E"

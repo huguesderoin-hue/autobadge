@@ -4,13 +4,15 @@ import { AppState, Linking, Platform, Pressable, ScrollView, View } from 'react-
 import { estPro } from './Abonnement';
 import { autorisation, Autorisation, autoriser, lieuxSuivis, surveiller } from './auto';
 import {
-  absent, cleJour, CYCLES, dureeDue, Equipes, ferie, Horaire, horaire, instant, jourPlus, lundi, Modele, numJour, plage, Poste, poste, Reglages, travaille,
+  absent, cleJour, CYCLES, Equipes, ferie, Horaire, horaire, instant, jourPlus, lundi, Modele, numJour, plage, Poste, poste, Reglages, travaille,
 } from './coeur';
 import Confidentialite from './Confidentialite';
+import ChampHeure, { affiche } from './ChampHeure';
 import { Appli } from './donnees';
+import { calculee, Saisie, versHoraire, versSaisie } from './formulaire';
 import Lieux from './Lieux';
 import { demander, permises } from './rappels';
-import { BLANC, Bouton, CHAMP, Choix, CLAIR, dur, duree, GRIS, GRIS2, heure, Icone, JAUNE, JN, Lien, ligne, MC, MOIS, NOIR, Pas, Rond, T } from './theme';
+import { BLANC, Bouton, CHAMP, Choix, CLAIR, duree, GRIS, GRIS2, heure, Icone, JAUNE, JN, Lien, ligne, MC, MOIS, NOIR, Pas, Rond, T } from './theme';
 
 function Section({ titre, note, pilote, children }: { titre: string; note?: string; pilote?: [boolean, (x: boolean) => void]; children: ReactNode }) {
   const seule = useState(false), [on, setOn] = pilote ?? seule;
@@ -25,75 +27,74 @@ function Section({ titre, note, pilote, children }: { titre: string; note?: stri
   );
 }
 
-const NEUF: Horaire = { debut: 510, fin: 1020, pauseA: 750, pause: 60 };
+/** Les cinq heures d'un jour, comme dans la badgeuse d'origine. */
+function Heures({ s, modele, poser }: { s: Saisie; modele: Saisie; poser: (s: Saisie) => void }) {
+  const calcul = calculee(s);
+  const champ = (cle: keyof Saisie, nom: string, propose: number) => <ChampHeure nom={nom} valeur={s[cle]} propose={modele[cle] ?? propose} changer={(m) => poser({ ...s, [cle]: m })} />;
+  const deux = { flexDirection: 'row', gap: 12 } as const;
+  return (
+    <View style={{ gap: 12, paddingBottom: 16 }}>
+      <View style={deux}>{champ('debut', 'Arrivée', 510)}{champ('fin', 'Départ', 1020)}</View>
+      <View style={deux}>{champ('pauseDe', 'Début pause', 750)}{champ('pauseA', 'Fin pause', 810)}</View>
+      <View style={deux}>
+        <ChampHeure nom="Durée due" valeur={s.due ?? calcul} propose={420} note={s.due === undefined ? 'Calculée toute seule' : 'Fixée par toi'} changer={(m) => poser({ ...s, due: m === calcul ? undefined : m })} />
+        <View style={{ flex: 1 }} />
+      </View>
+    </View>
+  );
+}
+const ERREURS = { horaires: 'Horaires à revoir', pause: 'Pause à revoir', due: 'Durée due à revoir' };
+const JOURS = [1, 2, 3, 4, 5, 6, 7];
 
-/** Arrivée, départ et pause, par pas de 15 minutes. */
-function Heures({ h, poser, midi }: { h: Horaire; poser: (h: Horaire) => void; midi?: boolean }) {
-  const bouger = (cle: 'debut' | 'fin' | 'pauseA', pas: number) => () => poser({ ...h, [cle]: (h[cle] + pas + 1440) % 1440 });
-  const pause = (n: number) => () => poser({ ...h, pause: Math.min(180, Math.max(0, h.pause + n)) });
+function Fixes({ r, mettre, enregistre }: { r: Reglages; mettre: (x: Partial<Reglages>) => void; enregistre?: () => void }) {
+  const [f, setF] = useState<Record<number, Saisie>>(() => Object.fromEntries(JOURS.map((i) => [i, versSaisie(r.horaires[i])])));
+  const [n, setN] = useState(0), [etat, setEtat] = useState('');
+  // Un champ vide s'ouvre sur l'heure du premier jour travaillé.
+  const modele = f[JOURS.find((i) => f[i].debut !== undefined) ?? 1];
+  const poser = (i: number, s: Saisie) => { setF({ ...f, [i]: s }); setEtat(''); };
+  const enregistrer = () => {
+    const horaires: Reglages['horaires'] = {};
+    for (const i of JOURS) {
+      const { h, erreur } = versHoraire(f[i]);
+      if (erreur) { setN(i); return setEtat(`${ERREURS[erreur]} : ${JN[i]}.`); }
+      if (h) horaires[i] = h;
+    }
+    mettre({ horaires });
+    setEtat('Horaires enregistrés.');
+    enregistre?.();
+  };
   return (
     <View>
-      <Pas nom="Arrivée" valeur={duree(h.debut)} moins={bouger('debut', -15)} plus={bouger('debut', 15)} />
-      <Pas nom="Départ" valeur={duree(h.fin)} moins={bouger('fin', -15)} plus={bouger('fin', 15)} />
-      {h.pause > 0 && <Pas nom={midi ? 'Pause du midi' : 'Pause à'} valeur={duree(h.pauseA)} moins={bouger('pauseA', -15)} plus={bouger('pauseA', 15)} />}
-      <Pas nom={h.pause > 0 ? 'Durée' : midi ? 'Pause du midi' : 'Pause non payée'} valeur={h.pause ? duree(h.pause) : '0'} dernier moins={pause(-5)} plus={pause(5)} />
+      {JOURS.map((i) => {
+        const s = f[i], on = n === i, vide = s.debut === undefined && s.fin === undefined, x = (m?: number) => (m === undefined ? '--:--' : affiche(m));
+        return (
+          <View key={i} style={{ borderBottomWidth: 1, borderBottomColor: GRIS2 }}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setN(on ? 0 : i)} style={{ ...ligne, minHeight: 56, paddingVertical: 8 }}>
+              <T style={{ color: vide ? CLAIR : BLANC, fontSize: 16, lineHeight: 22, flex: 1 }}>
+                <T gras style={{ color: BLANC, fontSize: 16 }}>{JN[i]}</T> {vide ? 'non travaillé' : `${x(s.debut)}–${x(s.fin)}${s.pauseDe !== undefined || s.pauseA !== undefined ? `\npause ${x(s.pauseDe)}–${x(s.pauseA)}` : ''}`}
+              </T>
+              <Icone nom={on ? 'haut' : 'bas'} taille={20} />
+            </Pressable>
+            {on && <Heures s={s} modele={modele} poser={(y) => poser(i, y)} />}
+            {on && !vide && <View style={{ marginTop: -10, marginBottom: 6 }}><Lien texte="Jour non travaillé" taille={15} action={() => poser(i, {})} /></View>}
+          </View>
+        );
+      })}
+      {!!etat && <T gras accessibilityRole="alert" style={{ color: JAUNE, fontSize: 16, lineHeight: 22, marginTop: 14 }}>{etat}</T>}
+      <Bouton texte="Enregistrer les horaires" action={enregistrer} fond={JAUNE} encre={NOIR} haut={54} taille={18} style={{ marginTop: 14 }} />
     </View>
   );
 }
 
-const JOURS = [1, 2, 3, 4, 5, 6, 7];
-const pareil = (x?: Horaire, y?: Horaire) => !!x && !!y && x.debut === y.debut && x.fin === y.fin && x.pause === y.pause && x.pauseA === y.pauseA;
-
-/** Le premier jour coché sert de modèle : chaque jour coché ensuite reprend ses heures. */
-function Fixes({ r, mettre }: { r: Reglages; mettre: (x: Partial<Reglages>) => void }) {
-  const premier = JOURS.find((i) => r.horaires[i]), modele = premier ? r.horaires[premier] : undefined;
-  const [n, setN] = useState(premier);
-  const [seul, setSeul] = useState(false);
-  const cocher = (i: number) => {
-    mettre({ horaires: { ...r.horaires, [i]: r.horaires[i] ? undefined : modele ?? NEUF } });
-    if (r.horaires[i] ? n === i : !modele) setN(r.horaires[i] ? undefined : i);
-  };
-  const poser = (i: number, h: Horaire) => {
-    const suivent = i === premier && !seul ? JOURS.filter((x) => pareil(r.horaires[x], modele)) : [i];
-    mettre({ horaires: { ...r.horaires, ...Object.fromEntries(suivent.map((x) => [x, h])) } });
-  };
-  const jumeaux = JOURS.some((i) => i !== premier && pareil(r.horaires[i], modele));
+/** Heures d'un poste : enregistrées dès qu'elles tiennent debout. */
+function HeuresPoste({ h, poser }: { h: Horaire; poser: (h: Horaire) => void }) {
+  const [s, setS] = useState(() => versSaisie(h));
+  const { h: ok, erreur } = versHoraire(s);
   return (
-    <View>
-      <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21, marginBottom: 6 }}>Règle ton premier jour, puis coche les autres : ils reprennent ses heures. Touche les heures d’un jour pour les changer.</T>
-      {JOURS.map((i) => {
-        const h = r.horaires[i], on = !!h && n === i;
-        return (
-          <View key={i} style={{ borderTopWidth: 1, borderTopColor: GRIS2 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56 }}>
-              <Pressable accessibilityRole="checkbox" accessibilityLabel={JN[i]} accessibilityState={{ checked: !!h }} onPress={() => cocher(i)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, flex: 1 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 9, borderWidth: 2, borderColor: h ? JAUNE : CLAIR, backgroundColor: h ? JAUNE : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                  {h && <Icone nom="coche" taille={18} couleur={NOIR} />}
-                </View>
-                <T gras style={{ color: h ? BLANC : CLAIR }}>{JN[i]}</T>
-              </Pressable>
-              {h && (
-                <Pressable accessibilityRole="button" accessibilityLabel={`Heures du ${JN[i].toLowerCase()}`} accessibilityState={{ expanded: on }} onPress={() => { setN(on ? undefined : i); setSeul(false); }}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56 }}>
-                  <T gras style={{ color: on ? JAUNE : BLANC, fontSize: 16 }}>{duree(h.debut)} – {duree(h.fin)}</T>
-                  <Icone nom={on ? 'haut' : 'bas'} taille={20} couleur={on ? JAUNE : BLANC} />
-                </Pressable>
-              )}
-            </View>
-            {on && (
-              <View style={{ paddingBottom: 14 }}>
-                {i === premier && jumeaux && (
-                  <Choix<'tous' | 'seul'> valeur={seul ? 'seul' : 'tous'} options={[['tous', 'Tous ces jours'], ['seul', `${JN[i]} seulement`]]} action={(v) => setSeul(v === 'seul')} />
-                )}
-                <Heures h={h} poser={(x) => poser(i, x)} midi />
-                <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>{JN[i]}, {dur(Math.max(0, dureeDue(h)))} de travail.</T>
-              </View>
-            )}
-          </View>
-        );
-      })}
-    </View>
+    <>
+      <Heures s={s} modele={s} poser={(x) => { setS(x); const y = versHoraire(x).h; if (y) poser(y); }} />
+      {!ok && <T gras accessibilityRole="alert" style={{ color: JAUNE, fontSize: 16, lineHeight: 22 }}>{ERREURS[erreur ?? 'horaires']}. L’ancien réglage est gardé en attendant.</T>}
+    </>
   );
 }
 
@@ -143,18 +144,18 @@ function EnEquipe({ r, t, mettre }: { r: Reglages; t: number; mettre: (x: Partia
       <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Un échange ou un remplacement ? Touche le jour pour le changer.</T>
       <T gras style={titre}>Heures de chaque poste</T>
       <Choix valeur={p} action={setP} options={(cycle.includes('N') ? ['M', 'A', 'N'] as const : ['M', 'A'] as const).map((x) => [x, noms[x]])} />
-      <Heures h={e.postes[p]} poser={(h) => poser({ postes: { ...e.postes, [p]: h } })} />
+      <HeuresPoste key={p} h={e.postes[p]} poser={(h) => poser({ postes: { ...e.postes, [p]: h } })} />
     </>
   );
 }
 
-function Horaires({ r, t, mettre }: { r: Reglages; t: number; mettre: (x: Partial<Reglages>) => void }) {
+function Horaires({ r, t, mettre, suite }: { r: Reglages; t: number; mettre: (x: Partial<Reglages>) => void; suite?: () => void }) {
   const e = r.equipes;
   return (
     <>
       <Choix<'fixe' | 'equipe'> valeur={e.actif ? 'equipe' : 'fixe'} options={[['fixe', 'Horaires fixes'], ['equipe', 'En équipe']]}
         action={(v) => mettre({ equipes: { ...e, actif: v === 'equipe' } })} />
-      {e.actif ? <EnEquipe r={r} t={t} mettre={mettre} /> : <Fixes r={r} mettre={mettre} />}
+      {e.actif ? <EnEquipe r={r} t={t} mettre={mettre} /> : <Fixes r={r} mettre={mettre} enregistre={suite} />}
       <T style={{ color: CLAIR, fontSize: 15, lineHeight: 21 }}>Un changement vaut pour les prochaines journées. Celles déjà faites ne bougent pas.</T>
     </>
   );
@@ -284,10 +285,11 @@ export default function EcranReglages({ a, tester, auto, sAbonner }: { a: Appli;
   const mettre = (x: Partial<Reglages>) => a.changer((d) => ({ ...d, reglages: { ...d.reglages, ...x } }));
   // Arrivé pour l'automatique : trois étapes, l'une après l'autre.
   const pilote = (n: number): [boolean, (x: boolean) => void] | undefined => (auto ? [etape === n, (x) => setEtape(x ? n : 0)] : undefined);
-  const suite = (n: number, inactif = false) => auto && <Bouton texte="Continuer" fond={JAUNE} encre={NOIR} haut={54} taille={18} inactif={inactif} action={() => { setEtape(n); page.current?.scrollTo({ y: 0, animated: false }); }} />;
+  const aller = (n: number) => { setEtape(n); page.current?.scrollTo({ y: 0, animated: false }); };
+  const suite = (n: number, inactif = false) => auto && <Bouton texte="Continuer" fond={JAUNE} encre={NOIR} haut={54} taille={18} inactif={inactif} action={() => aller(n)} />;
   const num = (n: number) => (auto ? `${n}. ` : '');
   const lieux = <Section titre={`${num(1)}Mes lieux`} pilote={pilote(1)} note="Tes journées porteront leur nom."><Lieux a={a} />{suite(2, !lieuxSuivis(r.lieux).length)}</Section>;
-  const horaires = <Section titre={`${num(2)}Mes horaires`} pilote={pilote(2)}><Horaires r={r} t={a.maintenant} mettre={mettre} />{suite(3)}</Section>;
+  const horaires = <Section titre={`${num(2)}Mes horaires`} pilote={pilote(2)}><Horaires r={r} t={a.maintenant} mettre={mettre} suite={auto ? () => aller(3) : undefined} />{r.equipes.actif && suite(3)}</Section>;
   const automatique = <Section titre={`${num(3)}Démarrage automatique`} pilote={pilote(3)}><Automatique a={a} mettre={mettre} tester={tester} sAbonner={sAbonner} /></Section>;
   if (confid) return <Confidentialite fermer={() => setConfid(false)} />;
   return (
